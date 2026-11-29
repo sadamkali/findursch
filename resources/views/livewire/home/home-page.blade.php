@@ -271,4 +271,4 @@
   <div class="acts"><a class="btn btn-white" href="{{ route('register') }}">Register your school</a><a class="btn btn-ghost" href="{{ route('about') }}">View benefits</a></div>
 </section>
 
-<x-site-footer /></div>
+</div>

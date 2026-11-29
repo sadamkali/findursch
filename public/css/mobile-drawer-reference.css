@@ -90,3 +90,75 @@
   .site-topbar__message{display:none}
   .site-topbar__inner{justify-content:flex-end}
 }
+
+
+/* Final shared-header alignment: keep the logo, navigation and controls on one vertical centre line. */
+.site-header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 70px;
+  padding-block: 8px;
+}
+.site-header__inner > .site-logo {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  margin-block: 0;
+}
+.site-header__inner > .site-logo img {
+  display: block;
+  width: auto;
+  max-width: min(220px, 32vw);
+  max-height: 42px;
+  height: auto;
+  object-fit: contain;
+  object-position: left center;
+}
+.site-header .site-nav {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: center;
+  margin-block: 0;
+}
+.site-header .site-nav a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  line-height: 1.2;
+}
+.site-header__actions {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: center;
+  margin-block: 0;
+}
+.site-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.site-menu-toggle {
+  align-self: center;
+  margin-block: 0;
+}
+@media (max-width: 1000px) {
+  .site-header__inner {
+    min-height: 64px;
+    padding-block: 6px;
+  }
+  .site-header__inner > .site-logo {
+    min-height: 42px;
+  }
+  .site-header__inner > .site-logo img {
+    max-height: 38px;
+  }
+  .site-header__actions {
+    min-height: 44px;
+  }
+  .site-header .site-nav {
+    display: none;
+  }
+}

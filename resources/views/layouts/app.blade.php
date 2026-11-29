@@ -75,7 +75,7 @@
     <link rel="stylesheet" href="{{ asset('css/schools-reference.css') }}?v=11">
     @if (request()->routeIs('district.show'))<link rel="stylesheet" href="{{ asset('css/district-reference.css') }}?v=1">@endif
     @if (request()->routeIs('jobs.*'))<link rel="stylesheet" href="{{ asset('css/jobs-reference.css') }}?v=1">@endif
-    <link rel="stylesheet" href="{{ asset('css/mobile-drawer-reference.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/mobile-drawer-reference.css') }}?v=4">
     @if (request()->routeIs('articles.*', 'news.*', 'events.*', 'school-news.*', 'scholarships.*'))<link rel="stylesheet" href="{{ asset('css/blogs.css') }}?v=4">@endif
     @if (request()->routeIs('scholarships.*'))<link rel="stylesheet" href="{{ asset('css/scholarships-reference.css') }}?v=6">@endif
     @if (request()->routeIs('news.*'))<link rel="stylesheet" href="{{ asset('css/news.css') }}?v=5">@endif
@@ -105,9 +105,9 @@
     </style>
     <link rel="stylesheet" href="{{ asset('css/site-design-system.css') }}?v=8">
     <link rel="stylesheet" href="{{ asset('css/site-page-hero.css') }}?v=1">
-    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-reference.css') }}?v=17">@endif
+    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-reference.css') }}?v=18">@endif
     <link rel="stylesheet" href="{{ asset('css/school-tile-cards.css') }}?v=3">
-    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=4">
 </head>
 <body class="h-full bg-white text-gray-900 antialiased">
     @php

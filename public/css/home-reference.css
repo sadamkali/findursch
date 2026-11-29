@@ -1142,3 +1142,50 @@
   .findursch-home-page .hero-dots button,
   .findursch-home-page .hero-arrow{transition:none}
 }
+
+
+/* Explicit hero alignment: centre the headline, supporting copy and search as one unit. */
+.findursch-home-page .hero {
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.findursch-home-page .hero-content {
+  display: flex;
+  width: min(100%, 900px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-inline: auto;
+  text-align: center;
+}
+.findursch-home-page .hero-content > h1,
+.findursch-home-page .hero-content > p {
+  width: 100%;
+  margin-inline: auto;
+  text-align: center;
+}
+.findursch-home-page .hero-content > h1 {
+  max-width: 760px;
+}
+.findursch-home-page .hero-content > p {
+  max-width: 620px;
+}
+.findursch-home-page .hero-content > .hero-cta {
+  align-self: center;
+}
+.findursch-home-page .hero-content > .search {
+  width: min(100%, 720px);
+  margin-inline: auto;
+}
+@media (max-width: 760px) {
+  .findursch-home-page .hero-content {
+    width: 100%;
+  }
+  .findursch-home-page .hero-content > h1 {
+    max-width: 650px;
+  }
+  .findursch-home-page .hero-content > .search {
+    width: 100%;
+  }
+}

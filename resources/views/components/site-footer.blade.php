@@ -104,14 +104,12 @@
             @endif
 
             @if($footerSupportEnabled)
-                <div class="site-footer__column">
+                <div class="site-footer__column site-footer__column--support">
                     <h2>Support &amp; information</h2>
                     <ul>
                         <li><a href="{{ route('register') }}">Register your school</a></li>
                         <li><a href="{{ route('about') }}">About FindURSCH</a></li>
                         <li><a href="{{ route('contact') }}">Contact us</a></li>
-                        <li><a href="{{ route('legal.terms') }}">Terms &amp; conditions</a></li>
-                        <li><a href="{{ route('legal.privacy') }}">Privacy policy</a></li>
                     </ul>
                 </div>
             @endif
@@ -132,7 +130,6 @@
             <div class="site-footer__bottom-links">
                 <a href="{{ route('legal.privacy') }}">Privacy</a>
                 <a href="{{ route('legal.terms') }}">Terms</a>
-                <a href="{{ route('contact') }}">Contact</a>
             </div>
             <span class="site-footer__credit">FindURSCH · Uganda</span>
         </div>
