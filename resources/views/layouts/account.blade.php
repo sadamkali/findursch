@@ -46,7 +46,7 @@
 <html lang="en" class="h-full">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $currentPage }} — FindurSch</title>
     <meta name="description" content="{{ $currentPageDescription }}. Manage your FindurSch parent account.">
@@ -55,7 +55,7 @@
     <link rel="icon" type="image/png" href="{{ asset('brand/findursch-icon.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Nunito:wght@900&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <style>
         :root {
             --brand: {{ $accountPrimaryColor }};
@@ -74,7 +74,7 @@
     <link rel="stylesheet" href="{{ asset('css/site-design-system.css') }}?v=9">
     <link rel="stylesheet" href="{{ asset('css/school-tile-cards.css') }}?v=3">
     <link rel="stylesheet" href="{{ asset('css/parent-account.css') }}?v=1">
-    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=5">
     @livewireStyles
 </head>
 <body class="h-full antialiased">

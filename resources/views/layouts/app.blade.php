@@ -50,7 +50,7 @@
         $siteBodyFont = in_array($siteSettings['font_body'] ?? '', ['Inter', 'system-ui'], true) ? $siteSettings['font_body'] : 'Inter';
     @endphp
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? ($siteSettings['meta_title'] ?? 'FindURSCH — Find the right school in Uganda') }}</title>
     <meta name="description" content="{{ $description ?? ($siteSettings['meta_description'] ?? $siteDescription) }}">
@@ -64,7 +64,7 @@
     @endif
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Nunito:wght@900&family=Playfair+Display:wght@600;700;display=swap" rel="stylesheet">
 
     <link rel="icon" href="{{ $siteFaviconUrl }}" onerror="this.onerror=null;this.href='{{ asset('brand/findursch-icon.png') }}';">
     <link rel="apple-touch-icon" href="{{ $siteAppleTouchIconUrl }}" onerror="this.onerror=null;this.href='{{ asset('brand/apple-touch-icon.png') }}';">
@@ -105,9 +105,9 @@
     </style>
     <link rel="stylesheet" href="{{ asset('css/site-design-system.css') }}?v=8">
     <link rel="stylesheet" href="{{ asset('css/site-page-hero.css') }}?v=1">
-    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-reference.css') }}?v=18">@endif
+    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-advanced.css') }}?v=1">@endif
     <link rel="stylesheet" href="{{ asset('css/school-tile-cards.css') }}?v=3">
-    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=5">
 </head>
 <body class="h-full bg-white text-gray-900 antialiased">
     @php
@@ -188,6 +188,7 @@
         }
     @endphp
 
+    @unless(request()->routeIs('home'))
     {{-- Shared public header — aligned with the Schools directory reference. --}}
     @if($siteTopbarEnabled)
     <div class="site-topbar" role="region" aria-label="Quick links">
@@ -309,6 +310,8 @@
         </aside>
         @endif
     </header>
+
+    @endunless
 
     @unless(request()->routeIs('home', 'schools.index'))
         <a class="site-register-tab" href="{{ route('register') }}">REGISTER YOUR SCHOOL</a>

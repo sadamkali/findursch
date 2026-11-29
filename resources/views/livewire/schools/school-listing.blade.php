@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Find a school in Uganda — FindURSCH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@900&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <style>
 /* ---------- TOKENS (shared by every page) ---------- */
 :root{
@@ -328,7 +328,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .grid .ft,.ft{font-size:12.5px}
 }
 </style>
-<link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=5">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>

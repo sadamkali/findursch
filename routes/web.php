@@ -20,6 +20,7 @@ use App\Livewire\User\MyReviews;
 use App\Livewire\User\ProfileEdit;
 use App\Livewire\User\SavedSchools;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\NewsletterSubscriptionController;
 use App\Http\Controllers\SchoolDirectoryController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SitemapController;
@@ -96,6 +97,8 @@ Route::get('/scholarships/{post}', ScholarshipShow::class)->name('scholarships.s
 Route::get('/about', [PageController::class, 'about'])->name('about');
 Route::get('/contact', [ContactController::class, 'show'])->name('contact');
 Route::post('/contact', [ContactController::class, 'store'])->name('contact.store');
+Route::post('/newsletter/subscribe', [NewsletterSubscriptionController::class, 'store'])->middleware('throttle:5,1')->name('newsletter.subscribe');
+Route::get('/newsletter/unsubscribe/{token}', [NewsletterSubscriptionController::class, 'unsubscribe'])->middleware('throttle:10,1')->name('newsletter.unsubscribe');
 Route::get('/privacy-policy', [PageController::class, 'privacy'])->name('legal.privacy');
 Route::get('/terms-and-conditions', [PageController::class, 'terms'])->name('legal.terms');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
