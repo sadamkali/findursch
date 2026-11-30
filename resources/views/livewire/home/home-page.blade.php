@@ -100,7 +100,9 @@
                     <div class="lv" id="lv" aria-label="Filter by school level">
                         <button type="button" class="on" data-school-type="">All schools</button>
                         @foreach(['Nursery', 'Primary', 'Secondary', 'Vocational', 'University'] as $levelName)
-                            @php($levelType = $schoolTypes->firstWhere('name', $levelName))
+                            @php
+                                $levelType = $schoolTypes->firstWhere('name', $levelName);
+                            @endphp
                             @if($levelType)
                                 <button type="button" data-school-type="{{ $levelType->id }}">{{ $levelName }}</button>
                             @endif
@@ -128,7 +130,9 @@
             @if($featuredSchools->isNotEmpty())
                 <div class="hr" aria-label="Featured verified schools">
                     @foreach($featuredSchools->take(3) as $school)
-                        @php($previewImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo'))
+                        @php
+                        $previewImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
+                    @endphp
                         <a class="lc" href="{{ route('schools.show', $school) }}">
                             <div class="ph {{ ['d', 'b', 'c'][$loop->index] }}"
                                  @if($previewImage) style="background-image:url('{{ $previewImage }}');background-size:cover;background-position:center" @endif></div>
@@ -205,7 +209,9 @@
             </div>
 
             @if($spotlightSchool)
-                @php($spotlightImage = $spotlightSchool->getFirstMediaUrl('cover') ?: $spotlightSchool->getFirstMediaUrl('logo'))
+                @php
+                $spotlightImage = $spotlightSchool->getFirstMediaUrl('cover') ?: $spotlightSchool->getFirstMediaUrl('logo');
+            @endphp
                 <div class="card spot">
                     <div class="ph c"
                          @if($spotlightImage) style="background-image:url('{{ $spotlightImage }}');background-size:cover;background-position:center" @endif></div>
@@ -439,7 +445,9 @@
 
         <div class="news">
             @if($insightArticles->isNotEmpty())
-                @php($leadInsight = $insightArticles->first())
+                @php
+                $leadInsight = $insightArticles->first();
+            @endphp
                 <a class="card big" href="{{ route('articles.show', $leadInsight) }}">
                     <div class="ph d"
                          @if($leadInsight->cover_image) style="background-image:url('{{ $leadInsight->cover_image }}');background-size:cover;background-position:center" @endif></div>
@@ -480,7 +488,9 @@
             @endif
 
             @if($insightSpotlightSchool)
-                @php($insightSchoolImage = $insightSpotlightSchool->getFirstMediaUrl('cover'))
+                @php
+                $insightSchoolImage = $insightSpotlightSchool->getFirstMediaUrl('cover');
+            @endphp
                 <div class="spl" @if($insightSchoolImage) style="background-image:linear-gradient(160deg,rgba(5,30,24,.25),rgba(5,30,24,.8)),url('{{ $insightSchoolImage }}');background-size:cover;background-position:center" @endif>
                     <div>
                         <small>School spotlight</small>
