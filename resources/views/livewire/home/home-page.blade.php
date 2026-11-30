@@ -1,4 +1,13 @@
 @php
+    $homeBrandSettings = \\App\\Models\\Setting::query()
+        ->whereIn('key', ['site_homepage_logo', 'site_horizontal_logo'])
+        ->pluck('value', 'key');
+    $homeHeaderLogoUrl = filled($homeBrandSettings['site_homepage_logo'] ?? null)
+        ? $homeBrandSettings['site_homepage_logo']
+        : (filled($homeBrandSettings['site_horizontal_logo'] ?? null)
+            ? $homeBrandSettings['site_horizontal_logo']
+            : 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png');
+
     $dashboardIdentity = session('dashboard_identity');
     $dashboardRole = is_array($dashboardIdentity) ? ($dashboardIdentity['role'] ?? null) : null;
     $homeWorkspaceUrl = null;
@@ -26,9 +35,9 @@
 
     <header>
         <div class="wrap">
-            <a class="logo" href="{{ route('home') }}" aria-label="FindURSCH home">
-                <svg class="lm" aria-hidden="true"><use href="#lg"/></svg>
-                <span>Findur<b>sch</b></span>
+            <a class="logo logo-image" href="{{ route('home') }}" aria-label="FindURSCH home">
+                <img src="{{ $homeHeaderLogoUrl }}" alt="FindURSCH" width="168" height="42" fetchpriority="high"
+                     onerror="this.onerror=null;this.src='https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';">
             </a>
 
             <nav id="nav" aria-label="Main navigation">

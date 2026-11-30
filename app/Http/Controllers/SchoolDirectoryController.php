@@ -163,11 +163,17 @@ class SchoolDirectoryController extends Controller
         }
 
         $brandSettings = Setting::query()
-            ->whereIn('key', ['site_logo', 'site_horizontal_logo', 'site_mobile_logo'])
+            ->whereIn('key', ['site_logo', 'site_horizontal_logo', 'site_homepage_logo', 'site_mobile_logo'])
             ->pluck('value', 'key');
         $defaultHeaderLogo = 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';
-        $headerLogoUrl = $brandSettings['site_horizontal_logo'] ?: $defaultHeaderLogo;
-        $mobileLogoUrl = $brandSettings['site_mobile_logo'] ?: $headerLogoUrl;
+        $headerLogoUrl = filled($brandSettings['site_homepage_logo'] ?? null)
+            ? $brandSettings['site_homepage_logo']
+            : (filled($brandSettings['site_horizontal_logo'] ?? null)
+                ? $brandSettings['site_horizontal_logo']
+                : $defaultHeaderLogo);
+        $mobileLogoUrl = filled($brandSettings['site_mobile_logo'] ?? null)
+            ? $brandSettings['site_mobile_logo']
+            : $headerLogoUrl;
 
         return response()->view('livewire.schools.school-listing', [
             'schools' => $schools,

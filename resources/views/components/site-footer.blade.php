@@ -22,6 +22,12 @@
         ? $footerSettings['accent_color'] : '#f0b030';
 
     $footerName = ($footerSettings['site_name'] ?? null) ?: 'FindURSCH';
+    $defaultFooterLogoUrl = 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';
+    $footerLogoUrl = filled($footerSettings['site_footer_logo'] ?? null)
+        ? $footerSettings['site_footer_logo']
+        : (filled($footerSettings['site_horizontal_logo'] ?? null)
+            ? $footerSettings['site_horizontal_logo']
+            : $defaultFooterLogoUrl);
     $footerDescription = ($footerSettings['site_description'] ?? null)
         ?: 'Uganda’s school discovery, comparison and admissions platform, with school profiles, news, blogs, events, jobs and scholarships.';
     $footerAddress = ($footerSettings['contact_address'] ?? null) ?: 'Kampala, Uganda';
@@ -53,21 +59,6 @@
 @endphp
 
 @if($footerEnabled)
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="lg" viewBox="0 0 48 48">
-        <rect width="48" height="48" rx="12" fill="#fff"/>
-        <path d="M24 7 38 12.5 24 18 10 12.5z" fill="#0c5a49"/>
-        <path d="M16.5 15.5v3.2c0 1.2 3.4 2.5 7.5 2.5s7.5-1.3 7.5-2.5v-3.2L24 19z" fill="#0c5a49"/>
-        <path d="M37 13.5v6" stroke="#f0b030" stroke-width="1.6" stroke-linecap="round"/>
-        <circle cx="37" cy="21" r="1.5" fill="#f0b030"/>
-        <circle cx="22.5" cy="27" r="8" fill="#e6f1ed" stroke="#0c5a49" stroke-width="2.4"/>
-        <path d="M22.5 21.8 27.5 25.5h-1.2V31h-7.6v-5.5h-1.2z" fill="#0c5a49"/>
-        <rect x="21" y="27.5" width="3" height="3.5" fill="#e6f1ed"/>
-        <path d="M28.5 33 34.5 38.5" stroke="#0c5a49" stroke-width="2.8" stroke-linecap="round"/>
-        <path d="M6.5 38c6-1.2 12 0 17.5 2.2C29.5 38 35.5 36.8 41.5 38v3C35.5 39.8 29.5 41 24 43.5 18.5 41 12.5 39.8 6.5 41z" fill="#f0b030"/>
-    </symbol>
-</svg>
-
 <footer class="site-footer-reference"
         style="--brand: {{ $footerPrimaryColor }}; --brand-dk: color-mix(in srgb, {{ $footerPrimaryColor }} 78%, #000); --brand-xdk: color-mix(in srgb, {{ $footerPrimaryColor }} 55%, #000); --accent: {{ $footerAccentColor }}; --accent-dk: color-mix(in srgb, {{ $footerAccentColor }} 78%, #000);">
     <div class="wrap">
@@ -110,8 +101,8 @@
         <div class="fgrid">
             <div class="fbrand">
                 <a class="logo" href="{{ route('home') }}" aria-label="{{ $footerName }} home">
-                    <svg class="lm" aria-hidden="true"><use href="#lg"/></svg>
-                    <span>Findur<b>sch</b></span>
+                    <img class="footer-brand-logo" src="{{ $footerLogoUrl }}" alt="{{ $footerName }}" width="168" height="42" loading="lazy"
+                         onerror="this.onerror=null;this.src='https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';">
                 </a>
                 <p>{{ $footerDescription }}</p>
 

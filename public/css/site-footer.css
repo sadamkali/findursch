@@ -123,6 +123,15 @@
 }
 .site-footer-reference .logo b { color: #ffb32c; font-weight: 900; }
 .site-footer-reference .lm { width: 40px; height: 40px; flex: none; }
+.site-footer-reference .fbrand .footer-brand-logo {
+  display: block;
+  width: 168px;
+  max-width: min(100%, 190px);
+  height: auto;
+  max-height: 48px;
+  object-fit: contain;
+  object-position: left center;
+}
 .site-footer-reference .fbrand p {
   max-width: 36ch;
   margin-bottom: 18px;

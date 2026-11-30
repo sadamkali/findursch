@@ -105,9 +105,9 @@
     </style>
     <link rel="stylesheet" href="{{ asset('css/site-design-system.css') }}?v=8">
     <link rel="stylesheet" href="{{ asset('css/site-page-hero.css') }}?v=1">
-    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-advanced.css') }}?v=2">@endif
+    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-advanced.css') }}?v=3">@endif
     <link rel="stylesheet" href="{{ asset('css/school-tile-cards.css') }}?v=3">
-    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=5">
+    <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
 </head>
 <body class="h-full bg-white text-gray-900 antialiased {{ request()->routeIs('home') ? 'findursch-home-route' : '' }}">
     @php
