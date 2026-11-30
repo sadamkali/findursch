@@ -63,6 +63,50 @@ Alpine.data('homepageHero', (configuredSlides) => ({
 }));
 
 
+Alpine.data('homepageSchoolStack', (cardCount) => ({
+    count: Math.max(0, Number(cardCount) || 0),
+    offset: 0,
+    transitioning: false,
+    timer: null,
+    transitionTimer: null,
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    init() {
+        if (this.count > 1 && !this.reducedMotion) {
+            this.timer = window.setInterval(() => this.advance(), 6500);
+        }
+    },
+    destroy() {
+        if (this.timer) window.clearInterval(this.timer);
+        if (this.transitionTimer) window.clearTimeout(this.transitionTimer);
+    },
+    slotFor(index) {
+        return this.count ? (index - this.offset + this.count) % this.count : 0;
+    },
+    isVisible(index) {
+        return this.slotFor(index) < 3;
+    },
+    cardStyle(index) {
+        const slot = this.slotFor(index);
+
+        return {
+            transform: `translate3d(0, ${slot * 110}px, 0)`,
+            marginLeft: slot === 1 ? '40px' : (slot === 2 ? '14px' : '0px'),
+            opacity: this.transitioning && slot === this.count - 1 ? 0 : 1,
+        };
+    },
+    advance() {
+        if (this.count < 2 || this.transitioning) return;
+
+        this.transitioning = true;
+        this.offset = (this.offset + 1) % this.count;
+        this.transitionTimer = window.setTimeout(() => {
+            this.transitioning = false;
+            this.transitionTimer = null;
+        }, 850);
+    },
+}));
+
+
 Alpine.data('schoolCarousel', () => ({
     activePage: 0,
     pages: 1,

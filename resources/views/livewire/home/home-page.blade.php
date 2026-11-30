@@ -1,12 +1,42 @@
 @php
     $homeBrandSettings = \App\Models\Setting::query()
-        ->whereIn('key', ['site_homepage_logo', 'site_horizontal_logo'])
+        ->whereIn('key', [
+            'site_homepage_logo', 'site_horizontal_logo',
+            'homepage_slides', 'homepage_hero_image_url',
+        ])
         ->pluck('value', 'key');
     $homeHeaderLogoUrl = filled($homeBrandSettings['site_homepage_logo'] ?? null)
         ? $homeBrandSettings['site_homepage_logo']
         : (filled($homeBrandSettings['site_horizontal_logo'] ?? null)
             ? $homeBrandSettings['site_horizontal_logo']
             : 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png');
+
+    // Use the carousel images that are already stored remotely; do not copy them into the build.
+    $homepageSlideSettings = json_decode((string) ($homeBrandSettings['homepage_slides'] ?? ''), true);
+    $homepageSlides = collect(is_array($homepageSlideSettings) ? $homepageSlideSettings : [])
+        ->filter(function ($slide) {
+            if (! is_array($slide) || ! filter_var($slide['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
+                return false;
+            }
+
+            $imageUrl = trim((string) ($slide['image_url'] ?? ''));
+
+            return filter_var($imageUrl, FILTER_VALIDATE_URL)
+                && str_starts_with(strtolower($imageUrl), 'https://');
+        })
+        ->map(fn ($slide) => ['image_url' => trim((string) $slide['image_url'])])
+        ->take(6)
+        ->values()
+        ->all();
+
+    if ($homepageSlides === []) {
+        $legacyHeroImage = trim((string) ($homeBrandSettings['homepage_hero_image_url'] ?? ''));
+
+        if (filter_var($legacyHeroImage, FILTER_VALIDATE_URL)
+            && str_starts_with(strtolower($legacyHeroImage), 'https://')) {
+            $homepageSlides = [['image_url' => $legacyHeroImage]];
+        }
+    }
 
     $dashboardIdentity = session('dashboard_identity');
     $dashboardRole = is_array($dashboardIdentity) ? ($dashboardIdentity['role'] ?? null) : null;
@@ -99,7 +129,15 @@
         </div>
     </header>
 
-    <section class="hero">
+    <section class="hero" x-data="homepageHero(@js($homepageSlides))">
+        <div class="hero-backgrounds" aria-hidden="true">
+            <template x-for="(slide, index) in slides" :key="slide.image_url">
+                <div class="hero-background-slide"
+                     :class="{ 'is-active': index === active }"
+                     :style="{ backgroundImage: 'url(' + JSON.stringify(slide.image_url) + ')' }"></div>
+            </template>
+        </div>
+
         <div class="wrap hg">
             <div>
                 <h1>Find the right school for your child, anywhere in Uganda</h1>
@@ -136,13 +174,26 @@
                 </p>
             </div>
 
-            @if($featuredSchools->isNotEmpty())
-                <div class="hr" aria-label="Featured verified schools">
-                    @foreach($featuredSchools->take(3) as $school)
+            @php
+                $homepageSchoolsToFeature = $featuredSchools->take(6);
+            @endphp
+            @if($homepageSchoolsToFeature->isNotEmpty())
+                <div class="hr"
+                     aria-label="Featured verified schools"
+                     x-data="homepageSchoolStack({{ $homepageSchoolsToFeature->count() }})"
+                     style="--school-card-slots: {{ min(3, $homepageSchoolsToFeature->count()) }};">
+                    @foreach($homepageSchoolsToFeature as $school)
                         @php
-                        $previewImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
-                    @endphp
-                        <a class="lc" href="{{ route('schools.show', $school) }}">
+                            $previewImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
+                            $initialCardOffset = $loop->index * 110;
+                            $initialCardIndent = [0, 40, 14][$loop->index % 3];
+                        @endphp
+                        <a class="lc"
+                           href="{{ route('schools.show', $school) }}"
+                           style="transform:translate3d(0, {{ $initialCardOffset }}px, 0);margin-left:{{ $initialCardIndent }}px;"
+                           :style="cardStyle({{ $loop->index }})"
+                           :aria-hidden="!isVisible({{ $loop->index }})"
+                           :tabindex="isVisible({{ $loop->index }}) ? 0 : -1">
                             <div class="ph {{ ['d', 'b', 'c'][$loop->index] }}"
                                  @if($previewImage) style="background-image:url('{{ $previewImage }}');background-size:cover;background-position:center" @endif></div>
                             <div>
