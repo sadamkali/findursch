@@ -105,11 +105,11 @@
     </style>
     <link rel="stylesheet" href="{{ asset('css/site-design-system.css') }}?v=8">
     <link rel="stylesheet" href="{{ asset('css/site-page-hero.css') }}?v=1">
-    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-advanced.css') }}?v=1">@endif
+    @if (request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home-advanced.css') }}?v=2">@endif
     <link rel="stylesheet" href="{{ asset('css/school-tile-cards.css') }}?v=3">
     <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=5">
 </head>
-<body class="h-full bg-white text-gray-900 antialiased">
+<body class="h-full bg-white text-gray-900 antialiased {{ request()->routeIs('home') ? 'findursch-home-route' : '' }}">
     @php
         $dashboardUrl = rtrim(config('services.dashboard.url', 'https://admin.riotinvestments.space'), '/');
         $accountDashboardUrl = rtrim(config('services.dashboard.account_url', 'https://account.riotinvestments.space'), '/');
@@ -188,7 +188,6 @@
         }
     @endphp
 
-    @unless(request()->routeIs('home'))
     {{-- Shared public header — aligned with the Schools directory reference. --}}
     @if($siteTopbarEnabled)
     <div class="site-topbar" role="region" aria-label="Quick links">
@@ -311,7 +310,6 @@
         @endif
     </header>
 
-    @endunless
 
     @unless(request()->routeIs('home', 'schools.index'))
         <a class="site-register-tab" href="{{ route('register') }}">REGISTER YOUR SCHOOL</a>
