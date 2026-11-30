@@ -194,7 +194,7 @@
                            :style="cardStyle({{ $loop->index }})"
                            :aria-hidden="!isVisible({{ $loop->index }})"
                            :tabindex="isVisible({{ $loop->index }}) ? 0 : -1">
-                            <div class="ph {{ ['d', 'b', 'c'][$loop->index] }}"
+                            <div class="ph {{ ['d', 'b', 'c'][$loop->index % 3] }}"
                                  @if($previewImage) style="background-image:url('{{ $previewImage }}');background-size:cover;background-position:center" @endif></div>
                             <div>
                                 <b>{{ $school->name }}</b>
