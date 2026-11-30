@@ -61,6 +61,8 @@ nav a:hover,nav a.on{background:rgba(255,255,255,.16)}
 /* Layout */
 .cols{display:grid;grid-template-columns:260px minmax(0,1fr);gap:var(--gap);align-items:start;padding-top:28px}
 aside{display:flex;flex-direction:column;gap:var(--gap)}
+/* The filters are wrapped in one form, so spacing belongs on the form's card stack. */
+#filters > form{display:flex;flex-direction:column;gap:16px}
 .card{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .box h5{background:var(--brand);color:#fff;font:700 11.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:11px 16px}
 .promo2{background:var(--brand);color:#fff;border-radius:14px;padding:24px;position:relative;overflow:hidden}
@@ -319,6 +321,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .chk{font-size:14px;line-height:1.4}
   .fb small,.chk small{font-size:12.5px}
   .sapply .btn{min-height:42px;font-size:14px}
+  #filters > form{gap:14px}
 }
 @media(max-width:380px){
   .pt{font-size:21px}
