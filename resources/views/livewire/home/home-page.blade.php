@@ -1,5 +1,5 @@
 @php
-    $homeBrandSettings = \\App\\Models\\Setting::query()
+    $homeBrandSettings = \App\Models\Setting::query()
         ->whereIn('key', ['site_homepage_logo', 'site_horizontal_logo'])
         ->pluck('value', 'key');
     $homeHeaderLogoUrl = filled($homeBrandSettings['site_homepage_logo'] ?? null)
