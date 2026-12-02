@@ -108,6 +108,7 @@ class PublicSchoolDiscoveryApiTest extends TestCase
             ->assertJsonPath('data.estimated_fees.from', 450000)
             ->assertJsonPath('data.estimated_fees.to', 650000)
             ->assertJsonMissingPath('data.application_fee')
+            ->assertJsonMissingPath('data.admissions')
             ->assertJsonMissingPath('data.owner_id')
             ->assertJsonMissingPath('data.rejection_reason')
             ->assertJsonMissingPath('data.meta_title');

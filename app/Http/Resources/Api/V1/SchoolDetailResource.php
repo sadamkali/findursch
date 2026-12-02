@@ -51,14 +51,17 @@ class SchoolDetailResource extends JsonResource
             'boarding_type' => $this->boarding_type,
             'gender_policy' => $this->gender_policy,
             'student_count_approx' => $this->student_count_approx,
-            'admissions' => [
-                'open' => (bool) $this->admissions_open,
-                'classes' => $this->admission_classes,
-                'deadline' => $this->admission_deadline?->toDateString(),
-                'contact' => $this->admissions_contact,
-                'requirements' => $this->admission_requirements,
-                'how_to_apply' => $this->how_to_apply,
-            ],
+            'admissions' => $this->when(
+                in_array($this->activeSubscription?->plan?->slug, ['standard', 'premium'], true),
+                [
+                    'open' => (bool) $this->admissions_open,
+                    'classes' => $this->admission_classes,
+                    'deadline' => $this->admission_deadline?->toDateString(),
+                    'contact' => $this->admissions_contact,
+                    'requirements' => $this->admission_requirements,
+                    'how_to_apply' => $this->how_to_apply,
+                ]
+            ),
             'estimated_fees' => [
                 'from' => $this->fees_from !== null ? (float) $this->fees_from : null,
                 'to' => $this->fees_to !== null ? (float) $this->fees_to : null,

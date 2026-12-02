@@ -31,7 +31,7 @@ class PublicSchoolController extends Controller
             ->get();
 
         return response()->json([
-            'data' => SchoolTypeResource::collection($types),
+            'data' => SchoolTypeResource::collection($types)->resolve(),
         ]);
     }
 
@@ -181,6 +181,7 @@ class PublicSchoolController extends Controller
                 'programs' => fn (Builder $programs) => $programs->where('is_active', true)->orderBy('name'),
                 'programs.curriculum:id,name,slug,abbreviation',
                 'facilities' => fn (Builder $facilities) => $facilities->where('is_active', true)->orderBy('category')->orderBy('name'),
+                'activeSubscription.plan',
                 'media',
             ])
             ->firstOrFail();
