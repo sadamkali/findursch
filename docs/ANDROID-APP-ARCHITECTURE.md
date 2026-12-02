@@ -298,7 +298,7 @@ It does **not**:
 - change Supabase, Cloudflare R2, Vercel or production settings;
 - deploy anything.
 
-The next implementation step, after this plan is reviewed, is Phase 1: introduce the versioned Laravel API foundation and its tests without changing the current website or dashboard contract.
+Phase 1 has been started on the android-mobile-readiness review branch: the initial public school discovery API and contract tests are present under /api/v1/public. The branch is not merged into main and is not deployed. Next, review and verify this public API slice, then proceed to dedicated Android device authentication and parent/owner endpoints without changing the existing website or dashboard contract.
 
 ## 11. Official technical references
 

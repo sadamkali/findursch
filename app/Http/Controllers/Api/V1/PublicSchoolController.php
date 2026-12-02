@@ -45,7 +45,7 @@ class PublicSchoolController extends Controller
             ->withCount(['schools as public_listing_count' => $publicSchools])
             ->orderBy('order')
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'icon', 'description', 'order', 'is_active']);
+            ->get();
 
         $regions = Region::query()
             ->whereHas('districts.schools', $publicSchools)

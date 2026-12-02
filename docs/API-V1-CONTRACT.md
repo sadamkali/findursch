@@ -1,6 +1,6 @@
 # FindUrSch API v1 — Public Discovery Contract
 
-**Status:** Initial public read-only contract  
+**Status:** Initial public read-only contract, implemented on the android-mobile-readiness review branch  
 **Base path:** \`/api/v1\`  
 **Authentication:** Not required for public school discovery  
 **Authoritative data source:** Laravel models and the existing Supabase PostgreSQL database
@@ -61,3 +61,8 @@ The feature test suite covers public visibility, search/type filters, maximum pa
 ## Deliberately not implemented in this phase
 
 No Android token endpoint, parent write endpoint, owner write endpoint, student identity model, push-token registration, upload API, news/events/jobs/scholarships API, schema migration or mobile project is introduced in this phase. Those require their own contracts and role/ownership tests.
+
+
+## Implementation status
+
+The initial read-only endpoints in this contract are implemented on the android-mobile-readiness branch and have feature tests committed with them. They are not merged into main and have not been deployed. The remaining parent, student, owner and mobile-authentication contracts are future phases.

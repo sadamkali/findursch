@@ -36,4 +36,4 @@ The architecture, existing-system audit, API boundary, security rules and delive
 
 ## API v1 public school discovery
 
-The first versioned API contract is documented in [docs/API-V1-CONTRACT.md](docs/API-V1-CONTRACT.md). Its initial public endpoints provide school types, filters, a paginated school directory and public school profiles. Existing unversioned dashboard endpoints remain unchanged.
+The first versioned API contract is documented in [docs/API-V1-CONTRACT.md](docs/API-V1-CONTRACT.md). Its initial public endpoints provide school types, filters, a paginated school directory and public school profiles. These endpoints and feature tests are on the android-mobile-readiness review branch, not yet merged or deployed. Existing unversioned dashboard endpoints remain unchanged.

@@ -121,6 +121,26 @@ class PublicSchoolDiscoveryApiTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_filter_metadata_only_includes_categories_and_locations_with_public_schools(): void
+    {
+        $this->createSchool('Public Primary School', 'active', 'verified');
+
+        Region::query()->create([
+            'name' => 'Eastern',
+            'slug' => 'eastern',
+        ]);
+
+        $this->getJson('/api/v1/public/filters')
+            ->assertOk()
+            ->assertJsonPath('data.school_types.0.slug', 'primary')
+            ->assertJsonPath('data.school_types.0.public_listing_count', 1)
+            ->assertJsonPath('data.regions.0.slug', 'central')
+            ->assertJsonPath('data.districts.0.slug', 'kampala')
+            ->assertJsonCount(1, 'data.school_types')
+            ->assertJsonCount(1, 'data.regions')
+            ->assertJsonCount(1, 'data.districts');
+    }
+
     public function test_school_type_endpoint_only_includes_active_types_with_public_schools(): void
     {
         $this->createSchool('Listed Primary School', 'active', 'verified');
