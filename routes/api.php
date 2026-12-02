@@ -8,7 +8,25 @@ use App\Http\Controllers\Api\AdManagerController;
 use App\Http\Controllers\Api\AdminLocationController;
 use App\Http\Controllers\Api\DashboardAuthController;
 use App\Http\Controllers\Api\OwnerWorkspaceController;
+use App\Http\Controllers\Api\V1\PublicSchoolController;
 use Illuminate\Support\Facades\Route;
+
+
+/*
+|--------------------------------------------------------------------------
+| Versioned public API
+|--------------------------------------------------------------------------
+|
+| This contract is additive. Existing unversioned auth/admin/owner routes
+| remain in place for the website and Next.js dashboard.
+|
+*/
+Route::prefix('v1/public')->name('api.v1.public.')->middleware('throttle:120,1')->group(function () {
+    Route::get('/school-types', [PublicSchoolController::class, 'schoolTypes'])->name('school-types');
+    Route::get('/filters', [PublicSchoolController::class, 'filters'])->name('filters');
+    Route::get('/schools', [PublicSchoolController::class, 'index'])->name('schools.index');
+    Route::get('/schools/{slug}', [PublicSchoolController::class, 'show'])->where('slug', '[A-Za-z0-9-]+')->name('schools.show');
+});
 
 Route::get('/registration/options', [DashboardAuthController::class, 'registrationOptions'])->middleware('throttle:30,1');
 Route::get('/branding/dashboard', [AdminTemplateController::class, 'publicDashboardBranding'])->middleware('throttle:120,1');
