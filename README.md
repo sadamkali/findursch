@@ -27,3 +27,9 @@ This repository owns the **public FindurSch website and Laravel backend**. It is
 ## Deployment
 
 The Laravel application is deployed as the public website/backend on Vercel. The separate Next.js dashboard has its own Vercel project and communicates with this application through the protected JSON API. Configure the public website and dashboard URLs through environment variables rather than hard-coding future custom domains.
+
+## Future Android application
+
+FindUrSch is being prepared for an Android application serving parents/guardians, students (after the student-account model is approved) and school owners. The app will use a versioned Laravel API and the existing Supabase/R2 infrastructure. It must not connect directly to the database or reuse the Next.js dashboard's host-only authentication cookie.
+
+The architecture, existing-system audit, API boundary, security rules and delivery sequence are documented in [docs/ANDROID-APP-ARCHITECTURE.md](docs/ANDROID-APP-ARCHITECTURE.md). This is preparation only; the Android project and mobile development have not started. Keep the administrator dashboard in the separate Next.js repository.
