@@ -66,7 +66,7 @@ class PublicSchoolController extends Controller
 
         return response()->json([
             'data' => [
-                'school_types' => SchoolTypeResource::collection($types),
+                'school_types' => SchoolTypeResource::collection($types)->resolve(),
                 'regions' => $regions->map(fn (Region $region) => [
                     'id' => $region->id,
                     'name' => $region->name,

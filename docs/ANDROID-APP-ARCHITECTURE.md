@@ -12,7 +12,7 @@ Build FindUrSch as one platform with separate user experiences sharing the same 
 
 - Public website: Laravel 12 + Livewire, in this repository.
 - Android application: React Native + Expo + TypeScript, in a future dedicated mobile repository.
-- Administrator and school-owner web dashboard: Next.js, in \`sadamkali/findursch-dashboard\`.
+- Administrator and school-owner web dashboard: Next.js, in `sadamkali/findursch-dashboard`.
 - Backend/API: Laravel. It owns authentication, authorization, validation, application rules and all database access.
 - Database: existing Supabase PostgreSQL database, accessed by Laravel only.
 - Public media: Cloudflare R2 through the existing Laravel media-storage configuration.
@@ -110,19 +110,19 @@ Parent registration currently creates an active account without setting email ve
 
 Keep the current unversioned routes used by the dashboard, including:
 
-- \`/api/auth/*\`
-- \`/api/admin/*\`
-- \`/api/owner/*\`
-- \`/api/registration/options\`
-- \`/api/branding/dashboard\`
+- `/api/auth/*`
+- `/api/admin/*`
+- `/api/owner/*`
+- `/api/registration/options`
+- `/api/branding/dashboard`
 
-Do not silently change response payloads, token names, middleware, or route behaviour consumed by \`findursch-dashboard\`.
+Do not silently change response payloads, token names, middleware, or route behaviour consumed by `findursch-dashboard`.
 
 ### Introduce a separate versioned API
 
 Create a new API boundary under:
 
-\`/api/v1/...\`
+`/api/v1/...`
 
 The first version should be additive and explicitly mobile-ready. Use Laravel API Resources (or equivalent response DTOs) rather than returning Eloquent models directly. That prevents database fields, internal relationships or future schema changes from becoming accidental public contracts.
 
@@ -130,22 +130,22 @@ Proposed endpoint groups:
 
 | Group | Example routes | Access |
 |---|---|---|
-| Public discovery | \`GET /api/v1/public/school-types\`, \`/schools\`, \`/schools/{slug}\`, \`/filters\` | Public, rate-limited |
-| Public content | \`GET /api/v1/public/news\`, \`events\`, \`jobs\`, \`scholarships\` | Public, rate-limited |
-| Authentication | \`POST /api/v1/auth/login\`, \`register/parent\`, \`logout\`; \`GET /api/v1/auth/me\` | Public login/register; authenticated session routes |
-| Parent / guardian | \`GET/POST /api/v1/parent/saved-schools\`, \`/enquiries\`, \`/reviews\`, \`/profile\` | Parent role + ownership checks |
+| Public discovery | `GET /api/v1/public/school-types`, `/schools`, `/schools/{slug}`, `/filters` | Public, rate-limited |
+| Public content | `GET /api/v1/public/news`, `events`, `jobs`, `scholarships` | Public, rate-limited |
+| Authentication | `POST /api/v1/auth/login`, `register/parent`, `logout`; `GET /api/v1/auth/me` | Public login/register; authenticated session routes |
+| Parent / guardian | `GET/POST /api/v1/parent/saved-schools`, `/enquiries`, `/reviews`, `/profile` | Parent role + ownership checks |
 | Student | Student profile, saved schools and permitted education interactions | Add only after the student-account model is approved |
-| School owner | \`GET /api/v1/owner/schools\`, plus profile, admissions, programmes, fees, facilities, media and content resources | School-owner role + per-school ownership policy |
+| School owner | `GET /api/v1/owner/schools`, plus profile, admissions, programmes, fees, facilities, media and content resources | School-owner role + per-school ownership policy |
 
-Administrator management stays in the existing web dashboard for this scope. The Android app does not need to reproduce the \`/api/admin/*\` management interface.
+Administrator management stays in the existing web dashboard for this scope. The Android app does not need to reproduce the `/api/admin/*` management interface.
 
 ### API response contract
 
 Use predictable JSON responses:
 
-- Collections: \`data\`, \`links\` and \`meta\` for pagination.
-- Single records: \`data\`.
-- Validation failures: HTTP 422 with field-level \`errors\`.
+- Collections: `data`, `links` and `meta` for pagination.
+- Single records: `data`.
+- Validation failures: HTTP 422 with field-level `errors`.
 - Unauthenticated: HTTP 401.
 - Authenticated but unauthorized: HTTP 403.
 - Missing/unpublished resources: HTTP 404.
@@ -167,7 +167,7 @@ The first API resources should cover:
 - Published news, events, jobs and scholarships.
 - Search suggestions.
 
-Reuse existing query scopes such as \`publiclyVisible()\` and existing business rules. Do not create a second definition of which schools are public.
+Reuse existing query scopes such as `publiclyVisible()` and existing business rules. Do not create a second definition of which schools are public.
 
 ## 5. Authentication and device security
 
