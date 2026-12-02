@@ -174,37 +174,6 @@
                 </p>
             </div>
 
-            @php
-                $homepageSchoolsToFeature = $featuredSchools->take(6);
-            @endphp
-            @if($homepageSchoolsToFeature->isNotEmpty())
-                <div class="hr"
-                     aria-label="Featured verified schools"
-                     x-data="homepageSchoolStack({{ $homepageSchoolsToFeature->count() }})"
-                     style="--school-card-slots: {{ min(3, $homepageSchoolsToFeature->count()) }};">
-                    @foreach($homepageSchoolsToFeature as $school)
-                        @php
-                            $previewImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
-                            $initialCardOffset = $loop->index * 110;
-                            $initialCardIndent = [0, 40, 14][$loop->index % 3];
-                        @endphp
-                        <a class="lc"
-                           href="{{ route('schools.show', $school) }}"
-                           style="transform:translate3d(0, {{ $initialCardOffset }}px, 0);margin-left:{{ $initialCardIndent }}px;"
-                           :style="cardStyle({{ $loop->index }})"
-                           :aria-hidden="!isVisible({{ $loop->index }})"
-                           :tabindex="isVisible({{ $loop->index }}) ? 0 : -1">
-                            <div class="ph {{ ['d', 'b', 'c'][$loop->index % 3] }}"
-                                 @if($previewImage) style="background-image:url('{{ $previewImage }}');background-size:cover;background-position:center" @endif></div>
-                            <div>
-                                <b>{{ $school->name }}</b>
-                                <span>{{ $school->district?->name ? $school->district->name.' district' : 'Uganda' }}</span>
-                            </div>
-                            <i class="tag new">Verified</i>
-                        </a>
-                    @endforeach
-                </div>
-            @endif
         </div>
     </section>
 
@@ -231,13 +200,17 @@
             @endforelse
         </div>
 
-        <section class="sec">
+        <section class="sec featured-school-section" data-school-carousel>
             <div class="head">
                 <h2>Featured schools</h2>
-                <a class="more" href="{{ route('schools.index', ['sort' => 'featured']) }}">View all</a>
+                <div class="carousel-heading-actions">
+                    <a class="more" href="{{ route('schools.index', ['sort' => 'featured']) }}">View all</a>
+                    <button class="carousel-nav" type="button" data-carousel-prev aria-label="Previous featured schools">‹</button>
+                    <button class="carousel-nav" type="button" data-carousel-next aria-label="Next featured schools">›</button>
+                </div>
             </div>
 
-            <div class="grid3 sc" id="ft" tabindex="0" aria-label="Featured schools">
+            <div class="school-carousel-track" id="ft" tabindex="0" aria-label="Featured schools">
                 @forelse($featuredSchools as $school)
                     @php
                         $schoolImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
@@ -350,6 +323,59 @@
                 <a class="btn ghost" href="{{ route('contact', ['subject' => 'Advertising enquiry']) }}">Send inquiry</a>
             </div>
         </div>
+
+        @if($categorySchoolSections->isNotEmpty())
+            <section class="sec school-category-sections" aria-label="Explore schools by institution category">
+                @foreach($categorySchoolSections as $schoolSection)
+                    @php
+                        $schoolType = $schoolSection['type'];
+                        $schoolCategoryCards = $schoolSection['schools'];
+                        $categoryName = match (strtolower(trim($schoolType->name))) {
+                            'nursery' => 'Nursery schools',
+                            'primary' => 'Primary schools',
+                            'secondary' => 'Secondary schools',
+                            'university' => 'Universities',
+                            'vocational' => 'Vocational schools',
+                            'international' => 'International schools',
+                            default => \Illuminate\Support\Str::plural($schoolType->name),
+                        };
+                    @endphp
+
+                    <div class="school-category-block" data-school-carousel>
+                        <div class="head">
+                            <h2>{{ $categoryName }} in Uganda</h2>
+                            <div class="carousel-heading-actions">
+                                <a class="more" href="{{ route('schools.index', ['type' => $schoolType->id]) }}">Explore {{ $categoryName }}</a>
+                                <button class="carousel-nav" type="button" data-carousel-prev aria-label="Previous {{ strtolower($categoryName) }}">‹</button>
+                                <button class="carousel-nav" type="button" data-carousel-next aria-label="Next {{ strtolower($categoryName) }}">›</button>
+                            </div>
+                        </div>
+
+                        <div class="school-carousel-track" id="school-category-{{ $schoolType->id }}"
+                             tabindex="0" aria-label="{{ $categoryName }} in Uganda">
+                            @foreach($schoolCategoryCards as $school)
+                                @php
+                                    $schoolImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
+                                    $schoolCurriculum = $school->curricula->pluck('abbreviation')->filter()->first()
+                                        ?: $school->curricula->pluck('name')->filter()->first();
+                                @endphp
+                                <a class="card fc" href="{{ route('schools.show', $school) }}">
+                                    <div class="ph {{ ['','b','c','d'][$loop->index % 4] }}"
+                                         @if($schoolImage) style="background-image:url('{{ $schoolImage }}');background-size:cover;background-position:center" @endif></div>
+                                    <div class="b">
+                                        <small>{{ $school->type?->name ?? $schoolType->name }}</small>
+                                        <h3>{{ $school->name }}</h3>
+                                        <p>{{ $school->district?->name ? $school->district->name.' district' : 'Uganda' }}</p>
+                                        <span class="tag">{{ $schoolCurriculum ?: 'School profile' }}</span>
+                                        <span class="tag new">Verified</span>
+                                    </div>
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                @endforeach
+            </section>
+        @endif
 
         <section class="sec">
             <div class="head">
@@ -831,28 +857,56 @@
     reducedMotion.addEventListener?.('change', syncCategoryTicker);
     syncCategoryTicker();
 
-    const featuredTrack = byId('ft');
-    const featuredPause = pauseOnInteraction(featuredTrack);
-    const featuredVisibility = visibleOnScreen(featuredTrack);
+    const schoolCarousels = Array.from(document.querySelectorAll('[data-school-carousel]'));
 
-    window.setInterval(() => {
-        if (!featuredTrack || featuredPause.paused || !featuredVisibility.visible ||
-            reducedMotion.matches || document.hidden ||
-            featuredTrack.scrollWidth <= featuredTrack.clientWidth + 2) return;
+    schoolCarousels.forEach((carousel) => {
+        const track = carousel.querySelector('.school-carousel-track');
+        if (!track) return;
 
-        const cards = featuredTrack.children;
-        if (cards.length < 2) return;
+        const carouselPause = pauseOnInteraction(track);
+        const carouselVisibility = visibleOnScreen(track);
+        const getStep = () => {
+            const firstCard = track.children[0];
+            const secondCard = track.children[1];
+            if (firstCard && secondCard) {
+                const distance = secondCard.offsetLeft - firstCard.offsetLeft;
+                if (distance > 0) return distance;
+            }
 
-        const step = cards[1].offsetLeft - cards[0].offsetLeft;
-        const maximum = featuredTrack.scrollWidth - featuredTrack.clientWidth;
-        const current = featuredTrack.scrollLeft;
-        const atEnd = current >= maximum - 4;
+            return firstCard?.getBoundingClientRect().width || track.clientWidth;
+        };
 
-        featuredTrack.scrollTo({
-            left: atEnd ? 0 : Math.min((Math.round(current / step) + 1) * step, maximum),
-            behavior: atEnd ? 'auto' : 'smooth'
-        });
-    }, 3200);
+        const moveCarousel = (direction) => {
+            const maximum = Math.max(0, track.scrollWidth - track.clientWidth);
+            if (maximum <= 2) return;
+
+            const current = track.scrollLeft;
+            const atStart = current <= 4;
+            const atEnd = current >= maximum - 4;
+            let nextPosition;
+
+            if (direction > 0) {
+                nextPosition = atEnd ? 0 : Math.min(current + getStep(), maximum);
+            } else {
+                nextPosition = atStart ? maximum : Math.max(current - getStep(), 0);
+            }
+
+            track.scrollTo({
+                left: nextPosition,
+                behavior: 'smooth'
+            });
+        };
+
+        carousel.querySelector('[data-carousel-prev]')?.addEventListener('click', () => moveCarousel(-1));
+        carousel.querySelector('[data-carousel-next]')?.addEventListener('click', () => moveCarousel(1));
+
+        window.setInterval(() => {
+            if (carouselPause.paused || !carouselVisibility.visible || reducedMotion.matches ||
+                document.hidden || track.scrollWidth <= track.clientWidth + 2) return;
+
+            moveCarousel(1);
+        }, 1500);
+    });
 
     const videosTrack = byId('vt');
     const videosPause = pauseOnInteraction(videosTrack);
