@@ -706,7 +706,43 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
                 throw new Error('The updated school results were not present in the response.');
             }
 
-            currentTop.replaceWith(nextTop);
+            if (settings.append === true) {
+                const currentResults = currentTop.querySelector('#res');
+                const incomingResults = nextTop.querySelector('#res');
+
+                if (!currentResults || !incomingResults) {
+                    throw new Error('The next set of schools was not present in the response.');
+                }
+
+                const existingIds = new Set(
+                    Array.from(currentResults.querySelectorAll('[data-school-id]'))
+                        .map((card) => card.getAttribute('data-school-id'))
+                );
+
+                Array.from(incomingResults.children).forEach((card) => {
+                    const schoolId = card.getAttribute('data-school-id');
+                    if (!schoolId || !existingIds.has(schoolId)) {
+                        currentResults.appendChild(card);
+                        if (schoolId) existingIds.add(schoolId);
+                    }
+                });
+
+                const currentMeta = currentTop.querySelector('.result-meta');
+                const incomingMeta = nextTop.querySelector('.result-meta');
+                if (currentMeta && incomingMeta) currentMeta.replaceWith(incomingMeta);
+
+                const currentPagination = currentTop.querySelector('#school-pagination');
+                const incomingPagination = nextTop.querySelector('#school-pagination');
+
+                if (currentPagination) {
+                    if (incomingPagination) currentPagination.replaceWith(incomingPagination);
+                    else currentPagination.remove();
+                } else if (incomingPagination) {
+                    currentTop.appendChild(incomingPagination);
+                }
+            } else {
+                currentTop.replaceWith(nextTop);
+            }
 
             const incomingFilterForm = nextDocument.querySelector('#filterForm');
             syncFormControls(document.getElementById('filterForm'), incomingFilterForm);
@@ -746,16 +782,17 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
 
         const isCategory = Boolean(link.closest('#cl'));
         const isViewToggle = Boolean(link.closest('.view-links'));
-        const isLoadMore = Boolean(link.closest('.school-pagination'));
+        const isPaginationLink = Boolean(link.closest('.school-pagination'));
+        const isLoadMore = link.hasAttribute('data-load-more');
         const isClearFilters = Boolean(link.closest('.act') && link.classList.contains('ca'));
 
-        if (!isCategory && !isViewToggle && !isLoadMore && !isClearFilters) return;
+        if (!isCategory && !isViewToggle && !isPaginationLink && !isClearFilters) return;
 
         const url = new URL(link.href, window.location.href);
         if (!isDirectoryUrl(url)) return;
 
         event.preventDefault();
-        loadDirectory(url);
+        loadDirectory(url, { append: isLoadMore });
     });
 
     window.addEventListener('popstate', () => {
