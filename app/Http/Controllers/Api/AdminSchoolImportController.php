@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\County;
 use App\Models\Curriculum;
 use App\Models\District;
-use App\Models\Region;
+use App\Models\Parish;
 use App\Models\School;
+use App\Models\SubCounty;
 use App\Models\SchoolType;
 use App\Models\User;
 use App\Services\SchoolOwnerAccountService;
@@ -131,7 +133,7 @@ class AdminSchoolImportController extends Controller
      * resolve names against the existing reference lists and validate every
      * record before anything is written to the database.
      *
-     * @return array<int, array{row_number:int, school_name:string, region:string, district:string, school_type:string, owner:array<string,mixed>, errors:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
+     * @return array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, owner:array<string,mixed>, errors:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
      */
     private function prepareRows(UploadedFile $file): array
     {
@@ -159,8 +161,12 @@ class AdminSchoolImportController extends Controller
             'name' => 'school_name',
             'school_type_name' => 'school_type',
             'type' => 'school_type',
-            'region_name' => 'region',
             'district_name' => 'district',
+            'county_name' => 'county',
+            'sub_county' => 'subcounty',
+            'sub_county_name' => 'subcounty',
+            'subcounty_name' => 'subcounty',
+            'parish_name' => 'parish',
             'town_area' => 'town',
             'approx_learners' => 'student_count_approx',
             'approximate_learners' => 'student_count_approx',
@@ -199,7 +205,7 @@ class AdminSchoolImportController extends Controller
                 $candidate[$header] = (int) $column;
             }
 
-            if (count(array_intersect(['school_name', 'school_type', 'region', 'district', 'owner_name', 'owner_email'], array_keys($candidate))) === 6) {
+            if (count(array_intersect(['school_name', 'school_type', 'district', 'county', 'subcounty', 'owner_name', 'owner_email'], array_keys($candidate))) === 7) {
                 $headerIndex = (int) $index;
                 $headerMap = $candidate;
                 break;
@@ -236,8 +242,10 @@ class AdminSchoolImportController extends Controller
 
             $rowNumber = (int) $index + 1;
             $errors = [];
-            $regionName = trim((string) ($values['region'] ?? ''));
             $districtName = trim((string) ($values['district'] ?? ''));
+            $countyName = trim((string) ($values['county'] ?? ''));
+            $subCountyName = trim((string) ($values['subcounty'] ?? ''));
+            $parishName = trim((string) ($values['parish'] ?? ''));
             $typeName = trim((string) ($values['school_type'] ?? ''));
             $ownerName = trim((string) ($values['owner_name'] ?? ''));
             $ownerEmail = Str::lower(trim((string) ($values['owner_email'] ?? '')));
@@ -253,23 +261,60 @@ class AdminSchoolImportController extends Controller
                 $errors[] = 'A valid Owner Email is required for the school login account.';
             }
 
-            $region = $regionName !== ''
-                ? Region::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($regionName)])->first()
-                : null;
-            if ($regionName === '' || ! $region) {
-                $errors[] = $regionName === '' ? 'Region is required.' : 'Region "'.$regionName.'" does not match an existing region.';
+            // Resolve each location strictly within its parent. This prevents a
+            // County, Subcounty or Parish with the same name elsewhere in Uganda
+            // from being linked to the wrong District.
+            $districtMatches = $districtName !== ''
+                ? District::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($districtName)])->get()
+                : collect();
+            $district = null;
+            if ($districtName === '') {
+                $errors[] = 'District is required.';
+            } elseif ($districtMatches->isEmpty()) {
+                $errors[] = 'District "'.$districtName.'" does not match an existing district.';
+            } elseif ($districtMatches->count() > 1) {
+                $errors[] = 'District "'.$districtName.'" matches more than one district. The import needs an unambiguous district record.';
+            } else {
+                $district = $districtMatches->first();
             }
 
-            $district = $region && $districtName !== ''
-                ? District::query()
-                    ->where('region_id', $region->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($districtName)])
+            $county = $district && $countyName !== ''
+                ? County::query()
+                    ->where('district_id', $district->id)
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($countyName)])
                     ->first()
                 : null;
-            if ($districtName === '' || ! $district) {
-                $errors[] = $districtName === ''
-                    ? 'District is required.'
-                    : 'District "'.$districtName.'" was not found under the selected region.';
+            if ($countyName === '') {
+                $errors[] = 'County is required.';
+            } elseif (! $county) {
+                $errors[] = 'County "'.$countyName.'" was not found under District "'.$districtName.'".';
+            }
+
+            $subCounty = $county && $subCountyName !== ''
+                ? SubCounty::query()
+                    ->where('district_id', $district->id)
+                    ->where('county_id', $county->id)
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($subCountyName)])
+                    ->first()
+                : null;
+            if ($subCountyName === '') {
+                $errors[] = 'Subcounty is required.';
+            } elseif (! $subCounty) {
+                $errors[] = 'Subcounty "'.$subCountyName.'" was not found under County "'.$countyName.'".';
+            }
+
+            $parish = null;
+            if ($parishName !== '') {
+                $parish = $subCounty
+                    ? Parish::query()
+                        ->where('sub_county_id', $subCounty->id)
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($parishName)])
+                        ->first()
+                    : null;
+
+                if (! $parish) {
+                    $errors[] = 'Parish "'.$parishName.'" was not found under Subcounty "'.$subCountyName.'".';
+                }
             }
 
             $schoolType = $typeName !== ''
@@ -328,16 +373,31 @@ class AdminSchoolImportController extends Controller
                 }
             }
 
+            $locationAddress = implode(', ', array_filter([
+                $parish?->name,
+                $subCounty?->name,
+                $county?->name,
+                $district?->name,
+            ]));
+
             $data = [
                 'type_id' => $schoolType?->id,
                 'district_id' => $district?->id,
+                'county_id' => $county?->id,
+                'sub_county_id' => $subCounty?->id,
+                'parish_id' => $parish?->id,
                 'name' => $name,
+                // Keep unprovided descriptive/contact information empty so an
+                // administrator can complete each school's real details later.
                 'tagline' => $optional('tagline'),
                 'description' => $optional('description'),
                 'founded_year' => $optional('founded_year'),
                 'registration_number' => $optional('registration_number'),
-                'town' => $optional('town'),
-                'address' => $optional('address'),
+                // Retain the subcounty name in the legacy town field for older views.
+                'town' => $optional('town') ?? $subCounty?->name,
+                // The verified location hierarchy provides a useful address when
+                // no street address has been supplied; it does not invent contacts.
+                'address' => $optional('address') ?? ($locationAddress !== '' ? $locationAddress : null),
                 'phone' => $optional('phone'),
                 'email' => $optional('email'),
                 'website' => $optional('website'),
@@ -345,6 +405,7 @@ class AdminSchoolImportController extends Controller
                 'boarding_type' => $boarding,
                 'gender_policy' => $gender,
                 'student_count_approx' => $optional('student_count_approx'),
+                'admissions_open' => false,
                 // Bulk-imported listings are always held for administrator review.
                 'status' => 'pending',
                 'verification_status' => 'pending',
@@ -406,8 +467,10 @@ class AdminSchoolImportController extends Controller
             $prepared[] = [
                 'row_number' => $rowNumber,
                 'school_name' => $name,
-                'region' => $regionName,
                 'district' => $districtName,
+                'county' => $countyName,
+                'subcounty' => $subCountyName,
+                'parish' => $parishName,
                 'school_type' => $typeName,
                 'owner' => $ownerDetails,
                 'errors' => array_values(array_unique($errors)),
@@ -427,7 +490,7 @@ class AdminSchoolImportController extends Controller
     }
 
     /**
-     * @param  array<int, array{row_number:int, school_name:string, region:string, district:string, school_type:string, errors:array<int,string>, ready:bool}>  $rows
+     * @param  array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, errors:array<int,string>, ready:bool}>  $rows
      * @return array<string, mixed>
      */
     private function summarise(array $rows): array
@@ -442,8 +505,10 @@ class AdminSchoolImportController extends Controller
             'rows' => array_map(fn ($row) => [
                 'row_number' => $row['row_number'],
                 'school_name' => $row['school_name'],
-                'region' => $row['region'],
                 'district' => $row['district'],
+                'county' => $row['county'],
+                'subcounty' => $row['subcounty'],
+                'parish' => $row['parish'],
                 'school_type' => $row['school_type'],
                 'owner_name' => $row['owner']['name'],
                 'owner_email' => $row['owner']['email'],
