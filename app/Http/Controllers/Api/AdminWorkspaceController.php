@@ -1136,13 +1136,26 @@ class AdminWorkspaceController extends Controller
 
             case 'owners':
             case 'parents':
-                $user = User::query()->findOrFail($id);
-                $isOwnerResource = $resource === 'owners';
+                // Account type is an identity invariant, not an editable admin field.
+                // Scope each endpoint to its own account class so cross-section IDs cannot be mutated.
+                $expectedUserType = $resource === 'owners' ? 'school_owner' : 'parent';
+                $user = User::query()
+                    ->where('user_type', $expectedUserType)
+                    ->findOrFail($id);
+
+                if ($request->exists('account_type') || $request->exists('user_type')) {
+                    throw ValidationException::withMessages([
+                        'account_type' => [
+                            'Account type cannot be changed from account management. School ownership is managed through school records.',
+                        ],
+                    ]);
+                }
+
                 $rules = [
                     'status' => ['sometimes', 'in:active,inactive,suspended,banned'],
-                    'account_type' => ['sometimes', 'in:parent,school_owner,student'],
                 ];
-                if ($isOwnerResource) {
+
+                if ($expectedUserType === 'school_owner') {
                     $rules += [
                         'name' => ['sometimes', 'string', 'min:2', 'max:255'],
                         'email' => ['sometimes', 'email', 'max:255', 'unique:users,email,'.$user->id],
@@ -1150,30 +1163,28 @@ class AdminWorkspaceController extends Controller
                         'school_role' => ['sometimes', 'nullable', 'string', 'max:80'],
                     ];
                 }
+
                 $data = $request->validate($rules);
                 abort_unless($data !== [], 422);
 
-                if ($user->is($request->user()) && (($data['status'] ?? 'active') !== 'active' || isset($data['account_type']))) {
-                    throw ValidationException::withMessages(['status' => ['You cannot disable or downgrade your own administrator account.']]);
+                if ($user->is($request->user()) && ($data['status'] ?? 'active') !== 'active') {
+                    throw ValidationException::withMessages([
+                        'status' => ['You cannot disable your own account.'],
+                    ]);
                 }
-                if ($user->hasRole('admin') && ($data['status'] ?? 'active') !== 'active') {
-                    $activeAdmins = User::query()->role('admin')->where('status', 'active')->count();
-                    if ($activeAdmins <= 1) {
-                        throw ValidationException::withMessages(['status' => ['At least one active administrator must remain.']]);
-                    }
+
+                if (
+                    $expectedUserType === 'school_owner'
+                    && ($data['status'] ?? null) === 'active'
+                    && $user->owner_invitation_pending
+                ) {
+                    throw ValidationException::withMessages([
+                        'status' => ['This owner must complete password setup before activation. Resend the setup invitation or use the dedicated owner password workflow.'],
+                    ]);
                 }
-                if (isset($data['account_type'])) {
-                    if ($user->hasRole('admin')) {
-                        throw ValidationException::withMessages(['account_type' => ['Administrator accounts cannot be changed here.']]);
-                    }
-                    Role::findOrCreate($data['account_type'], 'web');
-                    $user->forceFill(['user_type' => $data['account_type']])->save();
-                    $user->syncRoles([$data['account_type']]);
-                    unset($data['account_type']);
-                }
-                if ($data !== []) {
-                    $user->forceFill($data)->save();
-                }
+
+                $user->forceFill($data)->save();
+
                 return response()->json(['data' => [
                     'id' => $user->id,
                     'name' => $user->name,
