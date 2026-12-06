@@ -46,7 +46,12 @@ class SchoolIdentityService
         $registrations = array_values(array_unique($registrations));
         if ($districtIds === [] && $registrations === []) return $result;
 
-        $fields = ['id', 'name', 'district_id', 'sub_county_id', 'type_id', 'registration_number', 'phone', 'status', 'verification_status'];
+        $fields = [
+            'id', 'name', 'district_id', 'sub_county_id', 'type_id',
+            'registration_number', 'phone', 'email', 'website', 'whatsapp',
+            'address', 'town', 'tagline', 'description', 'founded_year',
+            'student_count_approx', 'status', 'verification_status',
+        ];
         foreach (['county_id', 'parish_id', 'deleted_at', 'archived_at', 'merged_into_id'] as $field) {
             if (Schema::hasColumn('schools', $field)) $fields[] = $field;
         }
@@ -93,6 +98,16 @@ class SchoolIdentityService
                 'subcounty' => $subCounties[$school->sub_county_id] ?? null,
                 'parish' => isset($school->parish_id) ? ($parishes[$school->parish_id] ?? null) : null,
                 'school_type' => $school->type_id !== null ? ($types[$school->type_id] ?? null) : null,
+                'type_id' => $school->type_id !== null ? (int) $school->type_id : null,
+                'email' => $school->email ?? null,
+                'website' => $school->website ?? null,
+                'whatsapp' => $school->whatsapp ?? null,
+                'address' => $school->address ?? null,
+                'town' => $school->town ?? null,
+                'tagline' => $school->tagline ?? null,
+                'description' => $school->description ?? null,
+                'founded_year' => $school->founded_year ?? null,
+                'student_count_approx' => $school->student_count_approx ?? null,
                 'is_archived' => (isset($school->deleted_at) && $school->deleted_at !== null) || (isset($school->archived_at) && $school->archived_at !== null),
             ];
             $candidates[$candidate['id']] = $candidate;
@@ -130,8 +145,17 @@ class SchoolIdentityService
                 if ($score['score'] < 60) continue;
                 $matches[] = [
                     'id' => $candidate['id'], 'name' => $candidate['name'],
+                    'district_id' => $candidate['district_id'],
                     'district' => $candidate['district'], 'county' => $candidate['county'],
                     'subcounty' => $candidate['subcounty'], 'parish' => $candidate['parish'],
+                    'type_id' => $candidate['type_id'],
+                    'registration_number' => $candidate['registration_number'],
+                    'phone' => $candidate['phone'], 'email' => $candidate['email'] ?? null,
+                    'website' => $candidate['website'] ?? null, 'whatsapp' => $candidate['whatsapp'] ?? null,
+                    'address' => $candidate['address'] ?? null, 'town' => $candidate['town'] ?? null,
+                    'tagline' => $candidate['tagline'] ?? null, 'description' => $candidate['description'] ?? null,
+                    'founded_year' => $candidate['founded_year'] ?? null,
+                    'student_count_approx' => $candidate['student_count_approx'] ?? null,
                     'location' => implode(' · ', array_filter([$candidate['parish'], $candidate['subcounty'], $candidate['county'], $candidate['district']])),
                     'school_type' => $candidate['school_type'], 'status' => $candidate['status'],
                     'verification_status' => $candidate['verification_status'],
@@ -192,7 +216,9 @@ class SchoolIdentityService
             }
         }
         if ($phone !== '' && $otherPhone !== '' && $phone === $otherPhone && $district) {
-            $score = max($score, 90);
+            // A shared contact is supporting evidence, not proof of identity.
+            // In particular, a different verified locality lowers its weight.
+            $score = max($score, $differentLocality ? 78 : 88);
             $reasons[] = 'Same telephone number in the same District';
         }
         return ['score' => $score, 'reasons' => array_values(array_unique($reasons))];

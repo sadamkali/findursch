@@ -13,6 +13,7 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class SchoolDiscoveryImportService
 {
+    private array $cachedSchoolTypes = [];
     public function prepare(
         UploadedFile $file,
         array $duplicateDecisions = [],
@@ -24,6 +25,7 @@ class SchoolDiscoveryImportService
         $rawRows = $this->readRows($file);
         $header = $this->findHeader($rawRows);
         $refs = $this->loadReferences();
+        $this->cachedSchoolTypes = array_values($refs['school_types']);
         $rows = [];
         $identities = [];
 
@@ -218,7 +220,10 @@ class SchoolDiscoveryImportService
             $validDup = ($duplicateSignatures[(string) $n] ?? '') !== '' && hash_equals($dupSig, (string) $duplicateSignatures[(string) $n]);
             if (! $validDup || ! in_array($decision, ['skip', 'create_separately'], true)) {
                 if (! ($validDup && preg_match('/^update_existing:(\d+)$/', $decision, $m)
-                    && in_array((int) $m[1], array_map(fn ($c) => (int) ($c['id'] ?? 0), $candidates), true))) {
+                    && collect($candidates)->contains(fn ($candidate) =>
+                        (int) ($candidate['id'] ?? 0) === (int) $m[1]
+                        && ! (bool) ($candidate['is_archived'] ?? false)
+                    ))) {
                     $decision = '';
                 }
             }
@@ -226,14 +231,42 @@ class SchoolDiscoveryImportService
             $allowed = ['type_id','county_id','sub_county_id','parish_id','registration_number','address','phone','email','website','whatsapp','tagline','description','founded_year','town','student_count_approx'];
             $selected = $updateFieldDecisions[(string) $n] ?? [];
             $selected = is_array($selected) ? array_values(array_intersect($allowed, array_map('strval', $selected))) : [];
+            $selectedCandidate = null;
+            if (str_starts_with($decision, 'update_existing:')) {
+                $targetId = (int) substr($decision, strlen('update_existing:'));
+                foreach ($candidates as $candidate) {
+                    if ((int) ($candidate['id'] ?? 0) === $targetId && ! (bool) ($candidate['is_archived'] ?? false)) {
+                        $selectedCandidate = $candidate;
+                        break;
+                    }
+                }
+            }
+            // Cross-District registration matches are useful warnings, but
+            // should not permit changing another school's locality hierarchy.
+            if ($selectedCandidate && (int) ($selectedCandidate['district_id'] ?? 0) !== (int) ($loc['district_id'] ?? 0)) {
+                $selected = array_values(array_diff($selected, ['county_id', 'sub_county_id', 'parish_id']));
+                $warningsForRow = $row['warnings'];
+                $warningsForRow[] = 'Location fields cannot be updated on a matching record in a different District.';
+                $row['warnings'] = array_values(array_unique($warningsForRow));
+            }
             $updates = [];
             foreach ($selected as $field) {
                 $value = $row['data'][$field] ?? null;
                 if ($value !== null && $value !== '') $updates[$field] = $value;
             }
-            if (str_starts_with($decision, 'update_existing:') && $updates === []) $decision = '';
+            if (str_starts_with($decision, 'update_existing:') && ($updates === [] || $selectedCandidate === null)) $decision = '';
+            $updatePreview = [];
+            if ($selectedCandidate) {
+                foreach ($updates as $field => $incomingValue) {
+                    $updatePreview[$field] = [
+                        'current' => $selectedCandidate[$field] ?? null,
+                        'incoming' => $incomingValue,
+                    ];
+                }
+            }
 
             $row['duplicate_candidates'] = $candidates;
+            $row['update_preview'] = $updatePreview;
             $row['duplicate_signature'] = $dupSig;
             $row['duplicate_decision'] = $decision;
             $row['update_payload'] = $updates;
@@ -276,6 +309,7 @@ class SchoolDiscoveryImportService
                     'location_decision' => $l['decision'], 'location_signature' => $l['signature'],
                     'location_resolution' => $l['resolution'], 'location_completeness' => $l['completeness'],
                     'location_label' => $l['label'], 'duplicate_candidates' => $r['duplicate_candidates'],
+                    'update_preview' => $r['update_preview'] ?? [],
                     'duplicate_signature' => $r['duplicate_signature'], 'duplicate_decision' => $r['duplicate_decision'],
                     'duplicate_unresolved' => $r['duplicate_unresolved'], 'skipped' => $r['skipped'], 'ready' => $r['ready'],
                 ];
@@ -285,7 +319,7 @@ class SchoolDiscoveryImportService
 
     public function schoolTypes(): array
     {
-        return $this->loadReferences()['school_types'];
+        return $this->cachedSchoolTypes;
     }
 
     private function readRows(UploadedFile $file): array

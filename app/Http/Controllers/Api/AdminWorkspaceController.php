@@ -1156,6 +1156,15 @@ class AdminWorkspaceController extends Controller
                     'rejection_reason' => ['sometimes', 'nullable', 'string', 'max:2000'],
                 ]);
 
+                $requestedStatus = $data['status'] ?? $school->status;
+                $requestedVerification = $data['verification_status'] ?? $school->verification_status;
+                $requestedType = $data['type_id'] ?? $school->type_id;
+                if (($requestedStatus === 'active' || $requestedVerification === 'verified') && $requestedType === null) {
+                    throw ValidationException::withMessages([
+                        'type_id' => ['Select a School Type before activating or verifying this discovery listing.'],
+                    ]);
+                }
+
                 if (($data['verification_status'] ?? null) === 'verified') {
                     $data['verified_at'] = now();
                     $data['verified_by'] = $request->user()->id;
