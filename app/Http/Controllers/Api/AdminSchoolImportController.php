@@ -115,7 +115,11 @@ class AdminSchoolImportController extends Controller
                         elseif($r['ready']&&str_starts_with($r['duplicate_decision'],'update_existing:')) {
                             $id=(int)substr($r['duplicate_decision'],strlen('update_existing:'));
                             $target=School::query()->findOrFail($id);
-                            foreach($r['update_payload'] as $field=>$value){$target->{$field}=$value;$updated[]=$field;}
+                            foreach($r['update_payload'] as $field=>$value){
+                                $beforeValue=$target->{$field};
+                                $target->{$field}=$value;
+                                $updated[]=['field'=>$field,'before'=>$beforeValue,'after'=>$value];
+                            }
                             if($updated!==[]){$target->save();$schoolId=(int)$target->id;$action='updated_selected_fields';$counts['updated']++;}
                             else {$action='needs_duplicate_review';$counts['unresolved']++;}
                         } elseif($r['ready']) {

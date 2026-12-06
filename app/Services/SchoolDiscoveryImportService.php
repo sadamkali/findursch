@@ -95,6 +95,14 @@ class SchoolDiscoveryImportService
             ]));
             $boardingInput = $optional('boarding_type');
             $genderInput = $optional('gender_policy');
+            $boardingValue = str_replace(' ', '_', $this->norm($boardingInput));
+            $genderValue = str_replace(' ', '_', $this->norm($genderInput));
+            if ($boardingInput !== null && ! in_array($boardingValue, ['boarding', 'day', 'mixed'], true)) {
+                $errors[] = 'Boarding Type "'.$boardingInput.'" is not recognised. Use Boarding, Day or Mixed, or leave it blank for the provisional Day fallback.';
+            }
+            if ($genderInput !== null && ! in_array($genderValue, ['boys', 'girls', 'mixed'], true)) {
+                $errors[] = 'Gender Policy "'.$genderInput.'" is not recognised. Use Boys, Girls or Mixed, or leave it blank for the provisional Mixed fallback.';
+            }
             $boarding = $this->enumValue($boardingInput, ['boarding', 'day', 'mixed'], 'day');
             $gender = $this->enumValue($genderInput, ['boys', 'girls', 'mixed'], 'mixed');
 
