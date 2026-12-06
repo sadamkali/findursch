@@ -270,7 +270,7 @@ class AdminTemplateController extends Controller
         $primaryColor = is_string($primaryColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $primaryColor) ? $primaryColor : '#0c5a49';
         $accentColor = is_string($accentColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $accentColor) ? $accentColor : '#f0b030';
 
-        $navigation = collect(\\App\\Support\\PublicSiteNavigation::items($values['site_navigation'] ?? null))
+        $navigation = collect(\App\Support\PublicSiteNavigation::items($values['site_navigation'] ?? null))
             ->map(fn (array $item) => ['label' => $item['label'], 'path' => $item['path']])
             ->values();
 
