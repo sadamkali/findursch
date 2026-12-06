@@ -69,6 +69,24 @@ class HomePage extends Component
             ->orderBy('order')
             ->get();
 
+        $categorySchoolSections = $schoolTypes
+            ->map(function (SchoolType $schoolType) use ($publicSchools) {
+                $schools = (clone $publicSchools)
+                    ->where('type_id', $schoolType->id)
+                    ->with(['district', 'type', 'curricula', 'media'])
+                    ->orderByDesc('is_featured')
+                    ->latest('created_at')
+                    ->limit(5)
+                    ->get();
+
+                return [
+                    'type' => $schoolType,
+                    'schools' => $schools,
+                ];
+            })
+            ->filter(fn (array $section) => $section['schools']->count() >= 4)
+            ->values();
+
         $popularDistricts = District::query()
             ->whereHas('schools', fn (Builder $schools) => $schools->publiclyVisible())
             ->withCount([
@@ -160,6 +178,7 @@ class HomePage extends Component
             'spotlightSchool',
             'insightSpotlightSchool',
             'schoolTypes',
+            'categorySchoolSections',
             'popularDistricts',
             'newsArticles',
             'insightArticles',
