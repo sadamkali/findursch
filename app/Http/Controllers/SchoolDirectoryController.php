@@ -179,7 +179,6 @@ class SchoolDirectoryController extends Controller
             ->pluck('boarding_type');
 
         $savedSchoolIds = [];
-        $savedSchoolCount = 0;
         if ($request->user()) {
             $pageSchoolIds = $schools instanceof \Illuminate\Pagination\LengthAwarePaginator
                 ? $schools->getCollection()->pluck('id')

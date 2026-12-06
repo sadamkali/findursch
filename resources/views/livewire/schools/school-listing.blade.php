@@ -498,7 +498,6 @@ p
 <div class="sov" id="sov"></div>
 <script>
 (function(){
-  const burger=document.getElementById('burger');
   const side=document.getElementById('filters');
   const overlay=document.getElementById('sov');
   const close=document.getElementById('sx');
@@ -506,18 +505,6 @@ p
   const categories=document.getElementById('cl');
   const locationToggle=document.getElementById('lbtn');
   const locationList=document.getElementById('dl');
-  if(burger){
-    const nav=document.querySelector('header nav');
-    const extras=document.querySelectorAll('.topbar a');
-    const drawer=document.createElement('div'); drawer.className='drawer'; drawer.setAttribute('role','dialog'); drawer.setAttribute('aria-modal','true'); drawer.setAttribute('aria-label','Menu');
-    const shade=document.createElement('div'); shade.className='ov'; document.body.appendChild(shade);
-    const links=nav?Array.from(nav.querySelectorAll('a')).map(a=>'<a href="'+a.href+'">'+a.textContent+'</a>').join(''):'';
-    const other=Array.from(extras).map(a=>'<a href="'+a.href+'">'+a.textContent+'</a>').join('');
-    drawer.innerHTML='<div class="dh"><a class="logo logo-image" href="{{ route('home') }}"><img src="{{ $mobileLogoUrl }}" alt="FindURSCH" width="156" height="34"></a><div class="dh-actions"><a class="hb account-btn" href="{{ $directoryAccountUrl }}" aria-label="Account"><svg class="i"><use href="#i-user"/></svg></a><button class="dx" type="button" aria-label="Close menu">✕</button></div></div><div class="dl">'+links+'<hr>'+other+'</div>';
-    document.body.appendChild(drawer);
-    const setOpen=open=>{drawer.classList.toggle('open',open);shade.classList.toggle('open',open);document.body.classList.toggle('nolock',open);burger.setAttribute('aria-expanded',String(open));(open?drawer.querySelector('.dx'):burger).focus()};
-    burger.addEventListener('click',()=>setOpen(true)); shade.addEventListener('click',()=>setOpen(false)); drawer.querySelector('.dx').addEventListener('click',()=>setOpen(false)); drawer.addEventListener('click',e=>{if(e.target.closest('a'))setOpen(false)}); document.addEventListener('keydown',e=>{if(e.key==='Escape')setOpen(false)});
-  }
   const openFilters=id=>{if(!side||!overlay)return;side.classList.add('open');overlay.classList.add('open');document.body.classList.add('nolock');if(id){const el=document.getElementById(id);if(el){el.classList.remove('shut');el.scrollIntoView({block:'start'})}}};
   const closeFilters=()=>{if(!side||!overlay)return;side.classList.remove('open');overlay.classList.remove('open');document.body.classList.remove('nolock')};
   if(close)close.addEventListener('click',closeFilters); if(overlay)overlay.addEventListener('click',closeFilters);
