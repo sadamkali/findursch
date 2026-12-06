@@ -38,8 +38,7 @@
                 </select>
             </form>
         @else
-            <form class="news-toolbar" method="GET" action="{{ route('news.index') }}" role="search">
-                
+            <form class="news-toolbar" wire:submit="applyFilters" role="search">
                 <input type="search" wire:model.live.debounce.350ms="search" placeholder="Search school videos or schools" aria-label="Search school videos">
                 <button type="submit">Search</button>
             </form>
