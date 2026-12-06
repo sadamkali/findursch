@@ -25,7 +25,7 @@
         ? $headerSettings['accent_color'] : '#f0b030';
 
     $currentPath = '/'.trim(request()->path(), '/');
-    $primaryNavigation = collect(\\App\\Support\\PublicSiteNavigation::items($headerSettings['site_navigation'] ?? null))
+    $primaryNavigation = collect(\App\Support\PublicSiteNavigation::items($headerSettings['site_navigation'] ?? null))
         ->map(function (array $item) use ($currentPath) {
             $item['active'] = $item['path'] === '/'
                 ? $currentPath === '/'
