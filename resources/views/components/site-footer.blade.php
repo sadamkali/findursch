@@ -100,7 +100,7 @@
 
         <div class="fgrid">
             <div class="fbrand">
-                <a class="logo" href="{{ route('home') }}" aria-label="{{ $footerName }} home">
+                <a class="logo" href="{{ route('home') }}" aria-label="{{ $footerName }} home" wire:navigate>
                     <img class="footer-brand-logo" src="{{ $footerLogoUrl }}" alt="{{ $footerName }}" width="168" height="42" loading="lazy"
                          onerror="this.onerror=null;this.src='https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';">
                 </a>
@@ -157,10 +157,10 @@
                                     default => $schoolType->name,
                                 };
                             @endphp
-                            <li><a href="{{ route('schools.index', ['type' => $schoolType->id]) }}">{{ $typeLabel }}</a></li>
+                            <li><a href="{{ route('schools.index', ['type' => $schoolType->id]) }}" wire:navigate>{{ $typeLabel }}</a></li>
                         @endforeach
-                        <li><a href="{{ route('schools.index', ['q' => 'boarding']) }}">Boarding schools</a></li>
-                        <li><a href="{{ route('compare') }}">Compare schools</a></li>
+                        <li><a href="{{ route('schools.index', ['q' => 'boarding']) }}" wire:navigate>Boarding schools</a></li>
+                        <li><a href="{{ route('compare') }}" wire:navigate>Compare schools</a></li>
                     </ul>
                 </details>
             @endif
@@ -169,11 +169,11 @@
                 <details class="fcol" open>
                     <summary>Resources</summary>
                     <ul>
-                        <li><a href="{{ route('news.index') }}">Latest news</a></li>
-                        <li><a href="{{ route('articles.index') }}">Blogs</a></li>
-                        <li><a href="{{ route('scholarships.index') }}">Scholarships</a></li>
-                        <li><a href="{{ route('jobs.index') }}">School jobs</a></li>
-                        <li><a href="{{ route('events.index') }}">Events calendar</a></li>
+                        <li><a href="{{ route('news.index') }}" wire:navigate>Latest news</a></li>
+                        <li><a href="{{ route('articles.index') }}" wire:navigate>Blogs</a></li>
+                        <li><a href="{{ route('scholarships.index') }}" wire:navigate>Scholarships</a></li>
+                        <li><a href="{{ route('jobs.index') }}" wire:navigate>School jobs</a></li>
+                        <li><a href="{{ route('events.index') }}" wire:navigate>Events calendar</a></li>
                     </ul>
                 </details>
             @endif
@@ -182,12 +182,12 @@
                 <details class="fcol" open>
                     <summary>Support</summary>
                     <ul>
-                        <li><a href="{{ route('register') }}">List your school</a></li>
-                        <li><a href="{{ route('contact', ['subject' => 'Advertising enquiry']) }}">Advertise with us</a></li>
-                        <li><a href="{{ route('login') }}">Log in</a></li>
+                        <li><a href="{{ route('register') }}" wire:navigate>List your school</a></li>
+                        <li><a href="{{ route('contact', ['subject' => 'Advertising enquiry']) }}" wire:navigate>Advertise with us</a></li>
+                        <li><a href="{{ route('login') }}" wire:navigate>Log in</a></li>
                         <li><a href="{{ route('register') }}">Sign up</a></li>
-                        <li><a href="{{ route('about') }}">About</a></li>
-                        <li><a href="{{ route('contact') }}">Contact</a></li>
+                        <li><a href="{{ route('about') }}" wire:navigate>About</a></li>
+                        <li><a href="{{ route('contact') }}" wire:navigate>Contact</a></li>
                     </ul>
                 </details>
             @endif
@@ -197,13 +197,13 @@
             <div>
                 <b>Schools by region</b>
                 @foreach($footerRegions as $region)
-                    <a href="{{ route('schools.index', ['region' => $region->id]) }}">{{ $region->name }}</a>
+                    <a href="{{ route('schools.index', ['region' => $region->id]) }}" wire:navigate>{{ $region->name }}</a>
                 @endforeach
             </div>
             <div>
                 <b>Popular districts</b>
                 @foreach($footerPopularDistricts as $district)
-                    <a href="{{ route('schools.index', ['district' => [$district->id]]) }}">{{ $district->name }}</a>
+                    <a href="{{ route('schools.index', ['district' => [$district->id]]) }}" wire:navigate>{{ $district->name }}</a>
                 @endforeach
             </div>
         </div>
@@ -211,9 +211,9 @@
         <div class="fbar">
             <span>{{ $footerCopyright }}</span>
             <div class="leg" role="navigation" aria-label="Legal">
-                <a href="{{ route('legal.terms') }}">Terms and conditions</a>
-                <a href="{{ route('legal.privacy') }}">Privacy policy</a>
-                <a href="{{ route('sitemap') }}">Sitemap</a>
+                <a href="{{ route('legal.terms') }}" wire:navigate>Terms and conditions</a>
+                <a href="{{ route('legal.privacy') }}" wire:navigate>Privacy policy</a>
+                <a href="{{ route('sitemap') }}" wire:navigate>Sitemap</a>
             </div>
             <button class="top" id="footer-top" type="button">Back to top ↑</button>
         </div>
