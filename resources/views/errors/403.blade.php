@@ -29,7 +29,7 @@
         <section class="error-card" aria-labelledby="error-title">
             <span class="error-code">403 · ACCESS RESTRICTED</span>
             <h1 id="error-title">You do not have access to this page</h1>
-            <p>{{ $exception->getMessage() ?: 'Your account does not have permission to open this page. Return to FindURSCH or contact support if you believe this is an error.' }}</p>
+            <p>Your account does not have permission to open this page. Return to FindURSCH or contact support if you believe this is an error.</p>
             <a class="error-action" href="{{ route('home') }}">Back to FindURSCH</a>
         </section>
     </main>

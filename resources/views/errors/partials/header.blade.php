@@ -1,1 +1,1 @@
-<x-site-header />
+<x-site-header :livewire-navigation="false" />
