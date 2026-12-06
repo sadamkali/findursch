@@ -30,6 +30,7 @@ class SchoolDirectoryController extends Controller
             'admissions_open' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'in:newest,featured,name,rating,fee_low,fee_high'],
             'view' => ['nullable', 'in:list,grid'],
+            'shown' => ['nullable', 'integer', 'min:0', 'max:20'],
         ]);
 
         $search = trim((string) ($filters['q'] ?? ''));
@@ -43,6 +44,7 @@ class SchoolDirectoryController extends Controller
         $admissionsOpen = (bool) ($filters['admissions_open'] ?? false);
         $sort = $filters['sort'] ?? 'newest';
         $viewMode = $filters['view'] ?? 'grid';
+        $loadedBatches = max(0, min(20, (int) ($filters['shown'] ?? 0)));
 
         $query = School::query()
             ->publiclyVisible()
@@ -113,7 +115,33 @@ class SchoolDirectoryController extends Controller
             default => $query->latest('created_at'),
         };
 
-        $schools = $query->paginate(12)->appends($request->except('page'));
+        if ($loadedBatches > 0) {
+            // "shown" represents how many additional 12-school batches have
+            // been requested. Returning the complete visible set makes the URL
+            // refreshable and shareable while the browser updates only results.
+            $visibleLimit = 12 * ($loadedBatches + 1);
+            $schoolTotal = (clone $query)->count();
+            $schools = (clone $query)->limit($visibleLimit)->get();
+            $loadMoreUrl = $schools->count() < $schoolTotal && $loadedBatches < 20
+                ? route('schools.index', array_merge(
+                    $request->except(['page', 'shown']),
+                    ['shown' => $loadedBatches + 1]
+                ))
+                : null;
+            $resultFirstItem = $schools->isNotEmpty() ? 1 : null;
+            $resultLastItem = $schools->isNotEmpty() ? $schools->count() : null;
+        } else {
+            $schools = $query->paginate(12)->appends($request->except(['page', 'shown']));
+            $schoolTotal = $schools->total();
+            $loadMoreUrl = $schools->currentPage() === 1 && $schools->hasMorePages()
+                ? route('schools.index', array_merge(
+                    $request->except(['page', 'shown']),
+                    ['shown' => 1]
+                ))
+                : null;
+            $resultFirstItem = $schools->firstItem();
+            $resultLastItem = $schools->lastItem();
+        }
 
         $schoolTypes = SchoolType::query()
             ->where('is_active', true)
@@ -151,10 +179,10 @@ class SchoolDirectoryController extends Controller
             ->pluck('boarding_type');
 
         $savedSchoolIds = [];
-        $savedSchoolCount = 0;
         if ($request->user()) {
-            $savedSchoolCount = $request->user()->savedSchools()->count();
-            $pageSchoolIds = $schools->getCollection()->pluck('id');
+            $pageSchoolIds = $schools instanceof \Illuminate\Pagination\LengthAwarePaginator
+                ? $schools->getCollection()->pluck('id')
+                : $schools->pluck('id');
             $savedSchoolIds = $request->user()->savedSchools()
                 ->whereIn('schools.id', $pageSchoolIds)
                 ->pluck('schools.id')
@@ -162,21 +190,12 @@ class SchoolDirectoryController extends Controller
                 ->all();
         }
 
-        $brandSettings = Setting::query()
-            ->whereIn('key', ['site_logo', 'site_horizontal_logo', 'site_homepage_logo', 'site_mobile_logo'])
-            ->pluck('value', 'key');
-        $defaultHeaderLogo = 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';
-        $headerLogoUrl = filled($brandSettings['site_homepage_logo'] ?? null)
-            ? $brandSettings['site_homepage_logo']
-            : (filled($brandSettings['site_horizontal_logo'] ?? null)
-                ? $brandSettings['site_horizontal_logo']
-                : $defaultHeaderLogo);
-        $mobileLogoUrl = filled($brandSettings['site_mobile_logo'] ?? null)
-            ? $brandSettings['site_mobile_logo']
-            : $headerLogoUrl;
-
         return response()->view('livewire.schools.school-listing', [
             'schools' => $schools,
+            'schoolTotal' => $schoolTotal,
+            'resultFirstItem' => $resultFirstItem,
+            'resultLastItem' => $resultLastItem,
+            'loadMoreUrl' => $loadMoreUrl,
             'schoolTypes' => $schoolTypes,
             'districts' => $districts,
             'regions' => $regions,
@@ -184,9 +203,6 @@ class SchoolDirectoryController extends Controller
             'boardingOptions' => $boardingOptions,
             'allSchoolCount' => School::query()->publiclyVisible()->count(),
             'savedSchoolIds' => $savedSchoolIds,
-            'savedSchoolCount' => $savedSchoolCount,
-            'headerLogoUrl' => $headerLogoUrl,
-            'mobileLogoUrl' => $mobileLogoUrl,
             'selectedDistrictIds' => $districtIds,
             'selectedCurriculumIds' => $curriculumIds,
             'selectedBoardingTypes' => $boardingTypes,

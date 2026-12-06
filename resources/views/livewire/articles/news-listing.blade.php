@@ -11,36 +11,35 @@
     <main class="news-wrap">
         <div class="news-category-row">
             <nav class="news-pills" aria-label="News categories">
-                <a class="{{ empty($category) && $view !== 'videos' ? 'is-active' : '' }}" href="{{ route('news.index', array_filter(['q' => $search ?: null, 'sort' => $sort !== 'latest' ? $sort : null])) }}">All news</a>
+                <button type="button" wire:click="setCategory(null)" class="{{ empty($category) && $view !== 'videos' ? 'is-active' : '' }}">All news</button>
                 @foreach($categories as $item)
-                    <a class="{{ (string) $category === (string) $item->id ? 'is-active' : '' }}" href="{{ route('news.index', array_filter(['category' => $item->id, 'q' => $search ?: null, 'sort' => $sort !== 'latest' ? $sort : null])) }}">{{ $item->name }}</a>
+                    <button type="button" wire:click="setCategory({{ $item->id }})" class="{{ (string) $category === (string) $item->id ? 'is-active' : '' }}">{{ $item->name }}</button>
                 @endforeach
                 @if($videoCount > 0)
-                    <a class="{{ $view === 'videos' ? 'is-active' : '' }}" href="{{ route('news.index', array_filter(['view' => 'videos', 'q' => $search ?: null])) }}">School videos</a>
+                    <button type="button" wire:click="setView('videos')" class="{{ $view === 'videos' ? 'is-active' : '' }}">School videos</button>
                 @endif
             </nav>
             <a class="news-digest" href="{{ route('contact') }}">Share a story</a>
         </div>
 
         @if($view !== 'videos')
-            <form class="news-toolbar" method="GET" action="{{ route('news.index') }}" role="search">
-                <input type="search" name="q" value="{{ $search }}" placeholder="Search news, topics or schools" aria-label="Search news">
+            <form class="news-toolbar" wire:submit="applyFilters" role="search">
+                <input type="search" wire:model.live.debounce.350ms="search" placeholder="Search news, topics or schools" aria-label="Search news">
                 <button type="submit">Search</button>
-                <select name="category" aria-label="Category">
+                <select wire:model.live="category" aria-label="Category">
                     <option value="">All categories</option>
                     @foreach($categories as $item)
                         <option value="{{ $item->id }}" {{ (string) $category === (string) $item->id ? 'selected' : '' }}>{{ $item->name }}</option>
                     @endforeach
                 </select>
-                <select name="sort" aria-label="Sort news">
+                <select wire:model.live="sort" aria-label="Sort news">
                     <option value="latest" {{ $sort !== 'popular' ? 'selected' : '' }}>Latest first</option>
                     <option value="popular" {{ $sort === 'popular' ? 'selected' : '' }}>Most read</option>
                 </select>
             </form>
         @else
-            <form class="news-toolbar" method="GET" action="{{ route('news.index') }}" role="search">
-                <input type="hidden" name="view" value="videos">
-                <input type="search" name="q" value="{{ $search }}" placeholder="Search school videos or schools" aria-label="Search school videos">
+            <form class="news-toolbar" wire:submit="applyFilters" role="search">
+                <input type="search" wire:model.live.debounce.350ms="search" placeholder="Search school videos or schools" aria-label="Search school videos">
                 <button type="submit">Search</button>
             </form>
         @endif
@@ -134,7 +133,7 @@
                         </div>
                         <div class="news-pagination">{{ $searchResults->links() }}</div>
                     @else
-                        <div class="news-empty"><h3>No matching news stories</h3><p>Try another search term or choose a different category.</p><a href="{{ route('news.index') }}">Clear filters</a></div>
+                        <div class="news-empty"><h3>No matching news stories</h3><p>Try another search term or choose a different category.</p><button type="button" wire:click="clearFilters">Clear filters</button></div>
                     @endif
                 </section>
             @else
@@ -148,7 +147,7 @@
                     <section class="news-section" id="news-{{ $sectionCategory->slug }}">
                         <div class="news-section-title">
                             <h2>{{ $sectionCategory->name }}</h2>
-                            <a href="{{ route('news.index', ['category' => $sectionCategory->id]) }}">View more →</a>
+                            <button type="button" wire:click="setCategory({{ $sectionCategory->id }})">View more →</button>
                         </div>
                         <div class="news-category-grid">
                             @if($sectionLead)
@@ -204,7 +203,7 @@
 
                 @if($videos->isNotEmpty())
                     <section class="news-section news-video-section">
-                        <div class="news-section-title"><h2>School videos</h2><a href="{{ route('news.index', ['view' => 'videos']) }}">View all →</a></div>
+                        <div class="news-section-title"><h2>School videos</h2><button type="button" wire:click="setView('videos')">View all →</button></div>
                         <div class="news-video-grid">
                             @foreach($videos->take(2) as $video)
                                 <a class="news-video-card" href="{{ $video->youtube_url }}" target="_blank" rel="noopener noreferrer">

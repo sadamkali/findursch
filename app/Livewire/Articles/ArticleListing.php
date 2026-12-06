@@ -39,6 +39,29 @@ class ArticleListing extends Component
         $this->resetPage();
     }
 
+    public function applyFilters(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->category = null;
+        $this->search = '';
+        $this->sort = 'latest';
+        $this->resetPage();
+    }
+
+    public function setCategory(?int $category): void
+    {
+        if ($category !== null && ! ArticleCategory::query()->where('is_active', true)->whereKey($category)->exists()) {
+            $category = null;
+        }
+
+        $this->category = $category;
+        $this->resetPage();
+    }
+
     private function publishedArticlesQuery(): Builder
     {
         return Article::query()

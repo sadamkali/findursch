@@ -248,9 +248,85 @@ class AdminTemplateController extends Controller
      */
     public function publicDashboardBranding(): JsonResponse
     {
-        $keys = ['dashboard_logo', 'dashboard_login_logo', 'dashboard_mark', 'dashboard_favicon', 'site_logo', 'site_horizontal_logo'];
+        // This endpoint is available before authentication. Return only values
+        // already intended for the public website header and footer.
+        $keys = [
+            'dashboard_logo', 'dashboard_login_logo', 'dashboard_mark', 'dashboard_favicon',
+            'site_logo', 'site_horizontal_logo', 'site_homepage_logo', 'site_mobile_logo',
+            'site_name', 'site_description', 'site_footer_logo',
+            'contact_address', 'support_phone', 'support_email', 'support_whatsapp',
+            'facebook_url', 'twitter_url', 'instagram_url', 'youtube_url',
+            'site_topbar_enabled', 'site_navigation_enabled', 'site_account_actions_enabled',
+            'site_header_cta_label', 'site_navigation',
+            'site_footer_enabled', 'site_footer_explore_enabled', 'site_footer_resources_enabled',
+            'site_footer_support_enabled', 'site_footer_social_enabled', 'site_footer_copyright_text',
+            'primary_color', 'accent_color',
+        ];
         $defaults = $this->settingDefaults();
         $values = Setting::query()->whereIn('key', $keys)->pluck('value', 'key')->all();
+
+        $primaryColor = $values['primary_color'] ?? $defaults['primary_color'];
+        $accentColor = $values['accent_color'] ?? $defaults['accent_color'];
+        $primaryColor = is_string($primaryColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $primaryColor) ? $primaryColor : '#0c5a49';
+        $accentColor = is_string($accentColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $accentColor) ? $accentColor : '#f0b030';
+
+        $navigation = collect(\App\Support\PublicSiteNavigation::items($values['site_navigation'] ?? null))
+            ->map(fn (array $item) => ['label' => $item['label'], 'path' => $item['path']])
+            ->values();
+
+        $schoolTypes = \App\Models\SchoolType::query()
+            ->where('is_active', true)
+            ->whereHas('schools', fn ($schools) => $schools->publiclyVisible())
+            ->orderBy('order')
+            ->get(['id', 'name']);
+
+        $regions = \App\Models\Region::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $popularDistricts = \App\Models\District::query()
+            ->whereHas('schools', fn ($schools) => $schools->publiclyVisible())
+            ->withCount(['schools as public_listing_count' => fn ($schools) => $schools->publiclyVisible()])
+            ->orderByDesc('public_listing_count')
+            ->orderBy('name')
+            ->limit(10)
+            ->get(['id', 'name']);
+
+        $footer = [
+            'enabled' => filter_var($values['site_footer_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'explore_enabled' => filter_var($values['site_footer_explore_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'resources_enabled' => filter_var($values['site_footer_resources_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'support_enabled' => filter_var($values['site_footer_support_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'social_enabled' => filter_var($values['site_footer_social_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'site_name' => $values['site_name'] ?? ($defaults['site_name'] ?? 'FindURSCH'),
+            'site_description' => $values['site_description'] ?? ($defaults['site_description'] ?? ''),
+            'site_footer_logo' => $values['site_footer_logo'] ?? '',
+            'site_horizontal_logo' => $values['site_horizontal_logo'] ?? ($defaults['site_horizontal_logo'] ?? ''),
+            'contact_address' => $values['contact_address'] ?? ($defaults['contact_address'] ?? 'Kampala, Uganda'),
+            'support_phone' => $values['support_phone'] ?? '',
+            'support_email' => $values['support_email'] ?? '',
+            'support_whatsapp' => $values['support_whatsapp'] ?? '',
+            'social_links' => [
+                'Facebook' => $values['facebook_url'] ?? '',
+                'X' => $values['twitter_url'] ?? '',
+                'Instagram' => $values['instagram_url'] ?? '',
+                'YouTube' => $values['youtube_url'] ?? '',
+            ],
+            'copyright' => $values['site_footer_copyright_text'] ?? '',
+            'primary_color' => $primaryColor,
+            'accent_color' => $accentColor,
+            'school_types' => $schoolTypes,
+            'regions' => $regions,
+            'popular_districts' => $popularDistricts,
+        ];
+
+        $header = [
+            'topbar_enabled' => filter_var($values['site_topbar_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'navigation_enabled' => filter_var($values['site_navigation_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'account_actions_enabled' => filter_var($values['site_account_actions_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'cta_label' => $values['site_header_cta_label'] ?? ($defaults['site_header_cta_label'] ?? 'List your school'),
+            'navigation' => $navigation,
+        ];
 
         return response()->json([
             'data' => [
@@ -259,7 +335,11 @@ class AdminTemplateController extends Controller
                 'dashboard_mark' => $values['dashboard_mark'] ?? $defaults['dashboard_mark'],
                 'dashboard_favicon' => $values['dashboard_favicon'] ?? $defaults['dashboard_favicon'],
                 'site_logo' => $values['site_logo'] ?? $defaults['site_logo'],
-                'site_horizontal_logo' => $values['site_horizontal_logo'] ?? $defaults['site_horizontal_logo'],
+                'site_horizontal_logo' => $values['site_horizontal_logo'] ?? '',
+                'site_homepage_logo' => $values['site_homepage_logo'] ?? '',
+                'site_mobile_logo' => $values['site_mobile_logo'] ?? '',
+                'header' => $header,
+                'footer' => $footer,
             ],
         ])->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     }

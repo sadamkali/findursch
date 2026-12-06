@@ -33,6 +33,34 @@ class NewsListing extends Component
     public function updatedSort(): void { $this->resetPage(); }
     public function updatedView(): void { $this->resetPage(); }
 
+    public function applyFilters(): void { $this->resetPage(); }
+
+    public function clearFilters(): void
+    {
+        $this->category = null;
+        $this->search = '';
+        $this->sort = 'latest';
+        $this->view = 'news';
+        $this->resetPage();
+    }
+
+    public function setCategory(?int $category): void
+    {
+        if ($category !== null && ! ArticleCategory::query()->where('is_active', true)->whereKey($category)->exists()) {
+            $category = null;
+        }
+
+        $this->category = $category;
+        $this->view = 'news';
+        $this->resetPage();
+    }
+
+    public function setView(string $view): void
+    {
+        $this->view = in_array($view, ['news', 'videos'], true) ? $view : 'news';
+        $this->resetPage();
+    }
+
     private function publishedNewsQuery(): Builder
     {
         return Article::query()
@@ -58,7 +86,7 @@ class NewsListing extends Component
             ->get();
     }
 
-    private function applyFilters(Builder $query): Builder
+    private function filterNewsQuery(Builder $query): Builder
     {
         if ($this->category) {
             $query->where('category_id', $this->category);
@@ -103,7 +131,7 @@ class NewsListing extends Component
     {
         $categories = $this->newsCategories();
         $base = $this->publishedNewsQuery();
-        $filtered = $this->applyFilters(clone $base);
+        $filtered = $this->filterNewsQuery(clone $base);
 
         $leadArticle = null;
         $secondaryArticle = null;
@@ -135,7 +163,7 @@ class NewsListing extends Component
             }
 
             if ($this->search !== '' || $this->category) {
-                $searchResults = $this->applyFilters(clone $base)->paginate(12)->withQueryString();
+                $searchResults = $this->filterNewsQuery(clone $base)->paginate(12)->withQueryString();
             }
         }
 

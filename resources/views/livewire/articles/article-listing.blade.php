@@ -16,23 +16,21 @@
 
     <main class="blogs-wrap">
         <nav class="blogs-pills" aria-label="{{ $isNews ? 'News categories' : 'Article and blog categories' }}">
-            <a href="{{ route($indexRoute, array_filter(['q' => $search ?: null, 'sort' => $sort !== 'latest' ? $sort : null])) }}"
-               class="{{ ! $category ? 'is-active' : '' }}">{{ $isNews ? 'All news' : 'All articles & blogs' }}</a>
+            <button type="button" wire:click="setCategory(null)" class="{{ ! $category ? 'is-active' : '' }}">{{ $isNews ? 'All news' : 'All articles & blogs' }}</button>
             @foreach($categories as $item)
-                <a href="{{ route($indexRoute, array_filter(['category' => $item->id, 'q' => $search ?: null, 'sort' => $sort !== 'latest' ? $sort : null])) }}"
-                   class="{{ (string) $category === (string) $item->id ? 'is-active' : '' }}">{{ $item->name }}</a>
+                <button type="button" wire:click="setCategory({{ $item->id }})" class="{{ (string) $category === (string) $item->id ? 'is-active' : '' }}">{{ $item->name }}</button>
             @endforeach
         </nav>
 
-        <form class="blogs-bar" method="GET" action="{{ route($indexRoute) }}" role="search">
+        <form class="blogs-bar" wire:submit="applyFilters" role="search">
             <label class="blogs-search-field">
                 <span class="sr-only">{{ $isNews ? 'Search news, topics or schools' : 'Search articles, blogs, topics or authors' }}</span>
-                <input type="search" name="q" value="{{ $search }}" placeholder="{{ $isNews ? 'Search news, topics or schools' : 'Search articles, blogs, topics or authors' }}">
+                <input type="search" wire:model.live.debounce.350ms="search" placeholder="{{ $isNews ? 'Search news, topics or schools' : 'Search articles, blogs, topics or authors' }}">
             </label>
             <button class="blogs-btn blogs-btn-brand" type="submit">Search</button>
             <label>
                 <span class="sr-only">Category</span>
-                <select name="category" aria-label="{{ $isNews ? 'News category' : 'Article and blog category' }}">
+                <select wire:model.live="category" aria-label="{{ $isNews ? 'News category' : 'Article and blog category' }}">
                     <option value="">All categories</option>
                     @foreach($categories as $item)
                         <option value="{{ $item->id }}" {{ (string) $category === (string) $item->id ? 'selected' : '' }}>{{ $item->name }}</option>
@@ -41,7 +39,7 @@
             </label>
             <label>
                 <span class="sr-only">Sort {{ $kindLabel }}</span>
-                <select name="sort" aria-label="Sort {{ $kindLabel }}">
+                <select wire:model.live="sort" aria-label="Sort {{ $kindLabel }}">
                     <option value="latest" {{ $sort !== 'popular' ? 'selected' : '' }}>Latest first</option>
                     <option value="popular" {{ $sort === 'popular' ? 'selected' : '' }}>Most read</option>
                 </select>
@@ -144,7 +142,7 @@
                     <div class="blogs-empty">
                         <h3>No {{ $kindLabel }} found</h3>
                         <p>Try a different search term or choose another category.</p>
-                        <a class="blogs-btn blogs-btn-brand" href="{{ route($indexRoute) }}">Clear filters</a>
+                        <button class="blogs-btn blogs-btn-brand" type="button" wire:click="clearFilters">Clear filters</button>
                     </div>
                 @endif
             </section>
@@ -160,7 +158,7 @@
                 <section class="blogs-sec" id="blog-category-{{ $sectionCategory->slug }}">
                     <div class="blogs-head blogs-head-cat">
                         <h2>{{ $sectionCategory->name }}</h2>
-                        <a class="blogs-more" href="{{ route($indexRoute, ['category' => $sectionCategory->id]) }}">View more <span aria-hidden="true">→</span></a>
+                        <button class="blogs-more" type="button" wire:click="setCategory({{ $sectionCategory->id }})">View more <span aria-hidden="true">→</span></button>
                     </div>
                     <div class="blogs-news">
                         <a class="blogs-card blogs-big" href="{{ route($showRoute, $sectionLead) }}">

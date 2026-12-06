@@ -22,6 +22,13 @@ class EventListing extends Component
 
     public function updatedSearch(): void { $this->resetPage(); }
     public function updatedPeriod(): void { $this->resetPage(); }
+    public function applyFilters(): void { $this->resetPage(); }
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->period = 'upcoming';
+        $this->resetPage();
+    }
 
     private function publishedEvents(): Builder
     {

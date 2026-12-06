@@ -218,9 +218,4 @@ a.li:hover{color:var(--brand)}.li span b{display:block;font-weight:600}.li span 
 }
 .findursch-advanced-home .hero h1 { text-wrap: balance; }
 
-/* The advanced homepage supplies its own two-level header. Hide the shared
-   public header without wrapping its Alpine attributes in conditional Blade. */
-body.findursch-home-route .site-topbar,
-body.findursch-home-route .site-header {
-  display: none !important;
-}
+/* The homepage now uses the shared public header from layouts.app. */
