@@ -213,7 +213,7 @@
             <div class="leg" role="navigation" aria-label="Legal">
                 <a href="{{ route('legal.terms') }}" wire:navigate>Terms and conditions</a>
                 <a href="{{ route('legal.privacy') }}" wire:navigate>Privacy policy</a>
-                <a href="{{ route('sitemap') }}" wire:navigate>Sitemap</a>
+                <a href="{{ route('sitemap') }}">Sitemap</a>
             </div>
             <button class="top" id="footer-top" type="button">Back to top ↑</button>
         </div>
