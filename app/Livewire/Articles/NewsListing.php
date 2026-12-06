@@ -33,6 +33,34 @@ class NewsListing extends Component
     public function updatedSort(): void { $this->resetPage(); }
     public function updatedView(): void { $this->resetPage(); }
 
+    public function applyFilters(): void { $this->resetPage(); }
+
+    public function clearFilters(): void
+    {
+        $this->category = null;
+        $this->search = '';
+        $this->sort = 'latest';
+        $this->view = 'news';
+        $this->resetPage();
+    }
+
+    public function setCategory(?int $category): void
+    {
+        if ($category !== null && ! ArticleCategory::query()->where('is_active', true)->whereKey($category)->exists()) {
+            $category = null;
+        }
+
+        $this->category = $category;
+        $this->view = 'news';
+        $this->resetPage();
+    }
+
+    public function setView(string $view): void
+    {
+        $this->view = in_array($view, ['news', 'videos'], true) ? $view : 'news';
+        $this->resetPage();
+    }
+
     private function publishedNewsQuery(): Builder
     {
         return Article::query()

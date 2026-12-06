@@ -11,15 +11,15 @@
 
     <main class="ed-shell ed-main">
         <section class="ed-toolbar" aria-label="Search and filter events">
-            <form class="ed-search" method="GET" action="{{ route('events.index') }}">
+            <form class="ed-search" wire:submit="applyFilters">
                 <span aria-hidden="true">⌕</span>
-                <input type="search" name="q" value="{{ $search }}" placeholder="Search events, schools or venues" aria-label="Search events">
+                <input type="search" wire:model.live.debounce.350ms="search" placeholder="Search events, schools or venues" aria-label="Search events">
                 <button type="submit">Search events</button>
             </form>
             <nav class="ed-period" aria-label="Event date filter">
-                <a href="{{ route('events.index', array_filter(['q' => $search ?: null])) }}" @class(['active' => $period === 'upcoming'])>Upcoming</a>
-                <a href="{{ route('events.index', array_filter(['period' => 'all', 'q' => $search ?: null])) }}" @class(['active' => $period === 'all'])>All events</a>
-                <a href="{{ route('events.index', array_filter(['period' => 'past', 'q' => $search ?: null])) }}" @class(['active' => $period === 'past'])>Past events</a>
+                <button type="button" wire:click="$set('period', 'upcoming')" @class(['active' => $period === 'upcoming'])>Upcoming</button>
+                <button type="button" wire:click="$set('period', 'all')" @class(['active' => $period === 'all'])>All events</button>
+                <button type="button" wire:click="$set('period', 'past')" @class(['active' => $period === 'past'])>Past events</button>
             </nav>
         </section>
 
@@ -64,16 +64,16 @@
                 <h2>No {{ $period === 'past' ? 'past' : 'upcoming' }} events published yet</h2>
                 <p>School events will appear here when an organiser publishes them. Check back for open days, education fairs and school activities.</p>
                 @if($search !== '')
-                    <a class="ed-button ed-button-outline" href="{{ route('events.index') }}">Clear search</a>
+                    <button type="button" class="ed-button ed-button-outline" wire:click="clearFilters">Clear search</button>
                 @else
-                    <a class="ed-button ed-button-outline" href="{{ route('events.index', ['period' => 'all']) }}">View all events</a>
+                    <button type="button" class="ed-button ed-button-outline" wire:click="$set('period', 'all')">View all events</button>
                 @endif
             </section>
         @endif
 
         @if($period !== 'past' && $pastEvents->isNotEmpty())
             <section class="ed-past-section">
-                <div class="ed-results-heading"><div><small>PREVIOUSLY HELD</small><h2>Recent past events</h2></div><a href="{{ route('events.index', ['period' => 'past']) }}">View all past events <b aria-hidden="true">→</b></a></div>
+                <div class="ed-results-heading"><div><small>PREVIOUSLY HELD</small><h2>Recent past events</h2></div><button type="button" wire:click="$set('period', 'past')">View all past events <b aria-hidden="true">→</b></button></div>
                 <div class="ed-past-list">
                     @foreach($pastEvents as $event)
                         <a href="{{ route('events.show', $event) }}">
