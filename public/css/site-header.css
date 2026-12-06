@@ -8,11 +8,12 @@
 .findursch-site-header__inner { width: min(100%, 1280px); min-height: 64px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 16px; }
 .findursch-site-header__logo { display: inline-flex; align-items: center; min-width: 0; justify-self: start; text-decoration: none; }
 .findursch-site-header__logo img { display: block; width: 168px; height: auto; max-height: 42px; max-width: 100%; object-fit: contain; object-position: left center; }
-.findursch-site-header__nav { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+.findursch-site-header__nav { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .findursch-site-header__nav a, .findursch-site-header__mobile a { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 12px; border-radius: 8px; color: rgba(255,255,255,.96); font-size: 14px; font-weight: 600; line-height: 1.25; text-decoration: none; white-space: nowrap; }
 .findursch-site-header__nav a:hover, .findursch-site-header__mobile a:hover, .findursch-site-header__nav a.is-active, .findursch-site-header__mobile a.is-active { background: rgba(255,255,255,.14); color: #fff; }
-.findursch-site-header__nav .findursch-site-header__cta, .findursch-site-header__mobile .findursch-site-header__cta { background: var(--findursch-header-accent, #f0b030); color: #2a1d00; }
-.findursch-site-header__nav .findursch-site-header__cta:hover, .findursch-site-header__mobile .findursch-site-header__cta:hover { background: color-mix(in srgb, var(--findursch-header-accent, #f0b030) 78%, #000); color: #2a1d00; }
+.findursch-site-header__nav .findursch-site-header__cta { display: none; }
+.findursch-site-header__mobile .findursch-site-header__cta { display: flex; background: var(--findursch-header-accent, #f0b030); color: #2a1d00; }
+.findursch-site-header__mobile .findursch-site-header__cta:hover { background: color-mix(in srgb, var(--findursch-header-accent, #f0b030) 78%, #000); color: #2a1d00; }
 .findursch-site-header__actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
 .findursch-site-header__icon { position: relative; display: inline-grid; width: 38px; height: 38px; place-items: center; border: 0; border-radius: 50%; background: #fff; color: var(--findursch-header-primary, #0c5a49); text-decoration: none; cursor: pointer; }
 .findursch-site-header__icon:hover { background: #f1f6f3; }
@@ -29,15 +30,17 @@
 .findursch-site-header__mobile a { display: flex; width: 100%; min-height: 44px; }
 .findursch-site-header__mobile .findursch-site-header__mobile-brand { min-height: 54px; align-items: center; padding: 8px 12px 14px; }
 .findursch-site-header__mobile-brand img { display: block; max-width: 148px; max-height: 36px; object-fit: contain; }
-@media (max-width: 1080px) {
+@media (max-width: 960px) {
   .findursch-site-header__inner { grid-template-columns: minmax(0,1fr) auto; }
   .findursch-site-header__nav { display: none; }
   .findursch-site-header__menu { display: grid; }
+  .findursch-site-header__saved-icon { display: none; }
   .findursch-site-header__mobile:not([hidden]) { display: block; }
 }
 @media (max-width: 600px) {
   .findursch-site-topbar__inner { gap: 16px; padding-inline: 16px; }
   .findursch-site-topbar a { font-size: 11.5px; }
+  .findursch-site-topbar .tb-x { display: none; }
   .findursch-site-header__inner { min-height: 60px; padding-inline: 16px; }
   .findursch-site-header__logo img { width: 148px; max-height: 36px; }
   .findursch-site-header__actions { gap: 8px; }

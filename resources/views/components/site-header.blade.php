@@ -75,8 +75,8 @@
     @if($headerTopbarEnabled)
         <div class="findursch-site-topbar" role="region" aria-label="Quick links">
             <div class="findursch-site-topbar__inner">
-                <a href="{{ route('scholarships.index') }}" @if($useLivewireNavigation) wire:navigate @endif>Scholarships</a>
-                <a href="{{ route('events.index') }}" @if($useLivewireNavigation) wire:navigate @endif>Events</a>
+                <a class="tb-x" href="{{ route('scholarships.index') }}" @if($useLivewireNavigation) wire:navigate @endif>Scholarships</a>
+                <a class="tb-x" href="{{ route('events.index') }}" @if($useLivewireNavigation) wire:navigate @endif>Events</a>
                 <a href="{{ route('articles.index') }}" @if($useLivewireNavigation) wire:navigate @endif>Articles</a>
                 <a href="{{ route('contact') }}" @if($useLivewireNavigation) wire:navigate @endif>Contact</a>
             </div>
@@ -101,7 +101,7 @@
 
             <div class="findursch-site-header__actions">
                 @if($headerAccountActionsEnabled)
-                    <a class="findursch-site-header__icon" href="{{ auth()->check() ? route('user.saved-schools') : route('login') }}"
+                    <a class="findursch-site-header__icon findursch-site-header__saved-icon" href="{{ auth()->check() ? route('user.saved-schools') : route('login') }}"
                        aria-label="Saved schools" title="Saved schools" @if($useLivewireNavigation) wire:navigate @endif>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
                         @if(auth()->check() && $savedSchoolCount > 0)<span class="findursch-site-header__count">{{ $savedSchoolCount }}</span>@endif
