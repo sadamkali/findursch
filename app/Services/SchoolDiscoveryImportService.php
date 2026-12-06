@@ -336,22 +336,72 @@ class SchoolDiscoveryImportService
     private function loadReferences(): array
     {
         $districts = DB::table('districts')->select(['id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
-        $counties = Schema::hasTable('counties') ? DB::table('counties')->select(['id','district_id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all() : [];
+        $counties = Schema::hasTable('counties')
+            ? DB::table('counties')->select(['id','district_id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all()
+            : [];
         $subFields = ['id','district_id','name'];
-        if (Schema::hasColumn('sub_counties','county_id')) $subFields[] = 'county_id';
+        if (Schema::hasColumn('sub_counties','county_id')) $subFields[]='county_id';
         $subcounties = DB::table('sub_counties')->select($subFields)->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
-        $parishes = Schema::hasTable('parishes') ? DB::table('parishes')->select(['id','sub_county_id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all() : [];
-        $typeFields = ['id','name']; if (Schema::hasColumn('school_types','slug')) $typeFields[] = 'slug';
-        $types = DB::table('school_types')->select($typeFields)->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
-        $currFields = ['id','name']; if (Schema::hasColumn('curricula','abbreviation')) $currFields[] = 'abbreviation';
-        $currQuery = DB::table('curricula')->select($currFields);
-        if (Schema::hasColumn('curricula','is_active')) $currQuery->where('is_active',true);
-        $curricula = $currQuery->get()->map(fn($r)=>(array)$r)->all();
+        $parishes = Schema::hasTable('parishes')
+            ? DB::table('parishes')->select(['id','sub_county_id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all()
+            : [];
+        $typeFields=['id','name'];
+        if(Schema::hasColumn('school_types','slug')) $typeFields[]='slug';
+        $types=DB::table('school_types')->select($typeFields)->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
+        $currFields=['id','name'];
+        if(Schema::hasColumn('curricula','abbreviation')) $currFields[]='abbreviation';
+        $currQuery=DB::table('curricula')->select($currFields);
+        if(Schema::hasColumn('curricula','is_active')) $currQuery->where('is_active',true);
+        $curricula=$currQuery->get()->map(fn($r)=>(array)$r)->all();
 
-        $refs = ['districts'=>$districts,'counties'=>$counties,'sub_counties'=>$subcounties,'parishes'=>$parishes,'school_types'=>$types,'curricula'=>$curricula,'district_by_id'=>[],'district_by_name'=>[],'school_type_by_name'=>[],'curriculum_by_name'=>[]];
-        foreach ($districts as $r) { $r['id']=(int)$r['id']; $refs['district_by_id'][$r['id']]=$r; $refs['district_by_name'][$this->norm($r['name'])][]=$r; }
-        foreach ($types as $r) { $refs['school_type_by_name'][$this->norm($r['name'])]=$r; if(isset($r['slug'])) $refs['school_type_by_name'][$this->norm($r['slug'])]=$r; }
-        foreach ($curricula as $r) { $refs['curriculum_by_name'][$this->norm($r['name'])]=$r; if(isset($r['abbreviation'])) $refs['curriculum_by_name'][$this->norm($r['abbreviation'])]=$r; }
+        $refs=[
+            'districts'=>$districts,'counties'=>$counties,'sub_counties'=>$subcounties,'parishes'=>$parishes,
+            'school_types'=>$types,'curricula'=>$curricula,'district_by_id'=>[],'district_by_name'=>[],
+            'county_by_id'=>[],'county_by_district_name'=>[],'county_by_name'=>[],
+            'subcounty_by_id'=>[],'subcounty_by_district_name'=>[],'subcounty_by_name'=>[],
+            'parish_by_district_name'=>[],'parish_by_name'=>[],
+            'school_type_by_name'=>[],'curriculum_by_name'=>[],
+        ];
+
+        foreach($districts as $row) {
+            $row['id']=(int)$row['id'];
+            $refs['district_by_id'][$row['id']]=$row;
+            $refs['district_by_name'][$this->norm($row['name'])][]=$row;
+        }
+        foreach($counties as $row) {
+            $row['id']=(int)$row['id']; $row['district_id']=(int)$row['district_id'];
+            $refs['county_by_id'][$row['id']]=$row;
+            $key=$row['district_id'].'|'.$this->norm($row['name']);
+            $refs['county_by_district_name'][$key][]=$row;
+            $refs['county_by_name'][$this->norm($row['name'])][]=$row;
+        }
+        foreach($subcounties as $row) {
+            $row['id']=(int)$row['id']; $row['district_id']=(int)$row['district_id'];
+            $row['county_id']=isset($row['county_id'])?(int)$row['county_id']:null;
+            $refs['subcounty_by_id'][$row['id']]=$row;
+            $key=$row['district_id'].'|'.$this->norm($row['name']);
+            $refs['subcounty_by_district_name'][$key][]=$row;
+            $refs['subcounty_by_name'][$this->norm($row['name'])][]=$row;
+        }
+        foreach($parishes as $row) {
+            $row['id']=(int)$row['id']; $row['sub_county_id']=(int)$row['sub_county_id'];
+            $sub=$refs['subcounty_by_id'][$row['sub_county_id']]??null;
+            if(!$sub) continue;
+            $row['district_id']=$sub['district_id'];
+            $row['county_id']=$sub['county_id'];
+            $row['subcounty_name']=$sub['name'];
+            $key=$row['district_id'].'|'.$this->norm($row['name']);
+            $refs['parish_by_district_name'][$key][]=$row;
+            $refs['parish_by_name'][$this->norm($row['name'])][]=$row;
+        }
+        foreach($types as $row) {
+            $refs['school_type_by_name'][$this->norm($row['name'])]=$row;
+            if(isset($row['slug'])) $refs['school_type_by_name'][$this->norm($row['slug'])]=$row;
+        }
+        foreach($curricula as $row) {
+            $refs['curriculum_by_name'][$this->norm($row['name'])]=$row;
+            if(isset($row['abbreviation'])) $refs['curriculum_by_name'][$this->norm($row['abbreviation'])]=$row;
+        }
         return $refs;
     }
 
@@ -364,7 +414,12 @@ class SchoolDiscoveryImportService
         $districtOptions=[];
         if(!$district) foreach($refs['districts'] as $d) {
             similar_text($this->norm($districtText),$this->norm($d['name']),$score);
-            if($districtText!=='' && $score>=65) $districtOptions[]=['value'=>'district:'.$d['id'],'label'=>$d['name'],'district_id'=>(int)$d['id']];
+            $districtOptions[]=[
+                'value'=>'district:'.$d['id'],
+                'label'=>$d['name'],
+                'district_id'=>(int)$d['id'],
+                'suggested'=>$districtText!=='' && $score>=65,
+            ];
         }
 
         $paths=$this->findPaths($district['id']??null,$countyText,$subText,$parishText,$refs);
@@ -426,35 +481,47 @@ class SchoolDiscoveryImportService
 
     private function findPaths(?int $districtId,string $county,string $sub,string $parish,array $refs): array
     {
-        $countNorm=$this->norm($county); $subNorm=$this->norm($sub); $parishNorm=$this->norm($parish); $paths=[];
+        $countyNorm=$this->norm($county);
+        $subNorm=$this->norm($sub);
+        $parishNorm=$this->norm($parish);
+        $paths=[];
+
         if($parishNorm!=='') {
-            foreach($refs['parishes'] as $p) {
-                if($this->norm($p['name'])!==$parishNorm) continue;
-                $path=$this->pathForParish($p,$refs);
-                if(!$path||($districtId!==null&&(int)$path['district_id']!==$districtId)) continue;
-                if($countNorm!==''&&$this->norm($path['county_name'])!==$countNorm) continue;
+            $matches=$districtId!==null
+                ? ($refs['parish_by_district_name'][$districtId.'|'.$parishNorm]??[])
+                : ($refs['parish_by_name'][$parishNorm]??[]);
+            foreach($matches as $item) {
+                $path=$this->pathForParish($item,$refs);
+                if(!$path) continue;
+                if($countyNorm!==''&&$this->norm($path['county_name'])!==$countyNorm) continue;
                 if($subNorm!==''&&$this->norm($path['subcounty_name'])!==$subNorm) continue;
                 $paths[]=$path;
             }
-            if($paths===[]) foreach($refs['parishes'] as $p) {
-                if($this->norm($p['name'])!==$parishNorm) continue;
-                $path=$this->pathForParish($p,$refs);
-                if($path&&($districtId===null||(int)$path['district_id']===$districtId)) $paths[]=$path;
+            // Preserve candidate evidence when supplied parent levels conflict.
+            if($paths===[]) foreach($matches as $item) {
+                $path=$this->pathForParish($item,$refs);
+                if($path) $paths[]=$path;
             }
         } elseif($subNorm!=='') {
-            foreach($refs['sub_counties'] as $s) {
-                if(($districtId!==null&&(int)$s['district_id']!==$districtId)||$this->norm($s['name'])!==$subNorm) continue;
-                $path=$this->pathForSubcounty($s,$refs);
-                if($countNorm!==''&&$this->norm($path['county_name'])!==$countNorm) continue;
+            $matches=$districtId!==null
+                ? ($refs['subcounty_by_district_name'][$districtId.'|'.$subNorm]??[])
+                : ($refs['subcounty_by_name'][$subNorm]??[]);
+            foreach($matches as $item) {
+                $path=$this->pathForSubcounty($item,$refs);
+                if($countyNorm!==''&&$this->norm($path['county_name'])!==$countyNorm) continue;
                 $paths[]=$path;
             }
-            if($paths===[]&&$countNorm!=='') foreach($refs['sub_counties'] as $s) {
-                if(($districtId===null||(int)$s['district_id']===$districtId)&&$this->norm($s['name'])===$subNorm) $paths[]=$this->pathForSubcounty($s,$refs);
-            }
-        } elseif($countNorm!=='') {
-            foreach($refs['counties'] as $c) if(($districtId===null||(int)$c['district_id']===$districtId)&&$this->norm($c['name'])===$countNorm) $paths[]=$this->pathForCounty($c,$refs);
+            if($paths===[]&&$countyNorm!=='') foreach($matches as $item) $paths[]=$this->pathForSubcounty($item,$refs);
+        } elseif($countyNorm!=='') {
+            $matches=$districtId!==null
+                ? ($refs['county_by_district_name'][$districtId.'|'.$countyNorm]??[])
+                : ($refs['county_by_name'][$countyNorm]??[]);
+            foreach($matches as $item) $paths[]=$this->pathForCounty($item,$refs);
         }
-        $unique=[]; foreach($paths as $p) $unique[$p['value']]=$p; return array_values($unique);
+
+        $unique=[];
+        foreach($paths as $path) $unique[$path['value']]=$path;
+        return array_values($unique);
     }
 
     private function pathForCounty(array $c,array $refs): array
@@ -465,17 +532,26 @@ class SchoolDiscoveryImportService
 
     private function pathForSubcounty(array $s,array $refs): array
     {
-        $d=$refs['district_by_id'][(int)$s['district_id']]??null; $c=null;
-        foreach($refs['counties'] as $candidate) if(!empty($s['county_id'])&&(int)$candidate['id']===(int)$s['county_id']) {$c=$candidate;break;}
-        return ['value'=>'path:'.$s['district_id'].':'.($c['id']??0).':'.$s['id'].':0','district_id'=>(int)$s['district_id'],'county_id'=>$c['id']??null,'sub_county_id'=>(int)$s['id'],'parish_id'=>null,'district_name'=>$d['name']??'','county_name'=>$c['name']??null,'subcounty_name'=>$s['name'],'parish_name'=>null,'label'=>implode(' > ',array_filter([$d['name']??null,$c['name']??null,$s['name']]))];
+        $d=$refs['district_by_id'][(int)$s['district_id']]??null;
+        $c=!empty($s['county_id'])?($refs['county_by_id'][(int)$s['county_id']]??null):null;
+        return [
+            'value'=>'path:'.$s['district_id'].':'.($c['id']??0).':'.$s['id'].':0',
+            'district_id'=>(int)$s['district_id'],'county_id'=>$c['id']??null,
+            'sub_county_id'=>(int)$s['id'],'parish_id'=>null,
+            'district_name'=>$d['name']??'','county_name'=>$c['name']??null,
+            'subcounty_name'=>$s['name'],'parish_name'=>null,
+            'label'=>implode(' > ',array_filter([$d['name']??null,$c['name']??null,$s['name']])),
+        ];
     }
 
     private function pathForParish(array $p,array $refs): ?array
     {
-        $s=null; foreach($refs['sub_counties'] as $candidate) if((int)$candidate['id']===(int)$p['sub_county_id']) {$s=$candidate;break;}
-        if(!$s) return null; $path=$this->pathForSubcounty($s,$refs);
+        $s=$refs['subcounty_by_id'][(int)$p['sub_county_id']]??null;
+        if(!$s) return null;
+        $path=$this->pathForSubcounty($s,$refs);
         $path['value']='path:'.$path['district_id'].':'.($path['county_id']??0).':'.$path['sub_county_id'].':'.$p['id'];
-        $path['parish_id']=(int)$p['id']; $path['parish_name']=$p['name'];
+        $path['parish_id']=(int)$p['id'];
+        $path['parish_name']=$p['name'];
         $path['label']=implode(' > ',array_filter([$path['district_name'],$path['county_name'],$path['subcounty_name'],$p['name']]));
         return $path;
     }
