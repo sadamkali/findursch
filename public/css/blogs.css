@@ -1272,4 +1272,24 @@
     }
 }
 
-.blogs-pills button { appearance:none; background:transparent; color:var(--blogs-ink); cursor:pointer; font:inherit; }
+.blogs-pills button {
+    appearance: none;
+    background: #fff;
+    color: var(--blogs-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.blogs-more {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--blogs-brand);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.blogs-more:hover { text-decoration: underline; }

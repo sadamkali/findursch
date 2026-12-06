@@ -41,7 +41,7 @@
 .event-directory-reference .ed-results-heading small{display:block;color:var(--ed-muted);font-size:9px;font-weight:800;letter-spacing:.13em;margin-bottom:5px}
 .event-directory-reference .ed-results-heading h2{font:700 27px/1.2 var(--ed-serif);color:var(--ed-brand);margin:0}
 .event-directory-reference .ed-results-heading>span{font-size:11px;color:var(--ed-muted);padding-bottom:3px}
-.event-directory-reference .ed-results-heading>a{font-size:11px;font-weight:700;color:var(--ed-brand);white-space:nowrap}
+.event-directory-reference .ed-results-heading>a,.event-directory-reference .ed-results-heading>button{font-size:11px;font-weight:700;color:var(--ed-brand);white-space:nowrap}
 .event-directory-reference .ed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
 .event-directory-reference .ed-card{min-width:0;overflow:hidden;border:1px solid var(--ed-line);border-radius:10px;background:#fff;transition:transform .2s ease,box-shadow .2s ease}
 .event-directory-reference .ed-card:hover{transform:translateY(-3px);box-shadow:0 12px 28px #052a2217}
@@ -112,4 +112,16 @@
 }
 @media(prefers-reduced-motion:reduce){.event-directory-reference *{transition:none!important}}
 
-.event-directory-reference .ed-period button{appearance:none;background:transparent;cursor:pointer;font-family:inherit}
+.event-directory-reference .ed-period button {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+.event-directory-reference .ed-results-heading>button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
