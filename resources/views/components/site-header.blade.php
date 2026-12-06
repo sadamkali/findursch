@@ -24,28 +24,15 @@
     $headerAccentColor = is_string($headerSettings['accent_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $headerSettings['accent_color'])
         ? $headerSettings['accent_color'] : '#f0b030';
 
-    $navigationFallback = [
-        ['label' => 'Home', 'url' => route('home'), 'path' => '/'],
-        ['label' => 'Schools', 'url' => route('schools.index'), 'path' => '/schools'],
-        ['label' => 'Scholarships', 'url' => route('scholarships.index'), 'path' => '/scholarships'],
-        ['label' => 'News', 'url' => route('news.index'), 'path' => '/news'],
-        ['label' => 'Jobs', 'url' => route('jobs.index'), 'path' => '/jobs'],
-        ['label' => 'Events', 'url' => route('events.index'), 'path' => '/events'],
-    ];
-    $savedNavigation = json_decode((string) ($headerSettings['site_navigation'] ?? '[]'), true);
-    $savedNavigation = is_array($savedNavigation) ? collect($savedNavigation) : collect();
     $currentPath = '/'.trim(request()->path(), '/');
-    $primaryNavigation = collect($navigationFallback)
-        ->filter(function (array $item) use ($savedNavigation) {
-            $saved = $savedNavigation->firstWhere('href', $item['url']);
-            return ! is_array($saved) || ($saved['enabled'] ?? true);
-        })
+    $primaryNavigation = collect(\\App\\Support\\PublicSiteNavigation::items($headerSettings['site_navigation'] ?? null))
         ->map(function (array $item) use ($currentPath) {
-        $item['active'] = $item['path'] === '/'
-            ? $currentPath === '/'
-            : ($currentPath === $item['path'] || str_starts_with($currentPath, $item['path'].'/'));
-        return $item;
-    });
+            $item['active'] = $item['path'] === '/'
+                ? $currentPath === '/'
+                : ($currentPath === $item['path'] || str_starts_with($currentPath, $item['path'].'/'));
+
+            return $item;
+        });
 
     $dashboardIdentity = session('dashboard_identity');
     $dashboardIdentityRole = is_array($dashboardIdentity) ? ($dashboardIdentity['role'] ?? null) : null;
