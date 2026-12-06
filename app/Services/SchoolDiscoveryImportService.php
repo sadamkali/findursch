@@ -1,0 +1,507 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\School;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+class SchoolDiscoveryImportService
+{
+    public function prepare(
+        UploadedFile $file,
+        array $duplicateDecisions = [],
+        array $locationDecisions = [],
+        array $duplicateSignatures = [],
+        array $locationSignatures = [],
+        array $updateFieldDecisions = []
+    ): array {
+        $rawRows = $this->readRows($file);
+        $header = $this->findHeader($rawRows);
+        $refs = $this->loadReferences();
+        $rows = [];
+        $identities = [];
+
+        foreach (array_slice($rawRows, $header['index'] + 1, null, true) as $index => $cells) {
+            $values = [];
+            $source = [];
+            foreach ($header['map'] as $key => $column) {
+                $cell = $cells[$column] ?? null;
+                $value = is_scalar($cell) ? trim((string) $cell) : '';
+                $values[$key] = $value;
+                $source[$header['labels'][$key]] = $value;
+            }
+            $name = trim((string) ($values['school_name'] ?? ''));
+            if (Str::startsWith(Str::lower($name), 'example row -')) continue;
+            if (count(array_filter($values, fn ($v) => $v !== '')) === 0) continue;
+
+            $rowNumber = (int) $index + 1;
+            $errors = [];
+            $warnings = [];
+            if ($name === '') $errors[] = 'School Name is required.';
+
+            $location = $this->resolveLocation(
+                $values,
+                (string) ($locationDecisions[(string) $rowNumber] ?? ''),
+                (string) ($locationSignatures[(string) $rowNumber] ?? ''),
+                $refs
+            );
+            if ($location['district_id'] === null) {
+                $errors[] = $location['district_error'] ?? 'District is required and must match an official FindUrSch District.';
+            }
+
+            $typeName = trim((string) ($values['school_type'] ?? ''));
+            $schoolType = $typeName === '' ? null : ($refs['school_type_by_name'][$this->norm($typeName)] ?? null);
+            if ($typeName !== '' && ! $schoolType) {
+                $errors[] = 'School Type "'.$typeName.'" is not recognized. Correct it or clear the cell to import this school as Unclassified.';
+            }
+
+            $ownerName = trim((string) ($values['owner_name'] ?? ''));
+            $ownerEmail = Str::lower(trim((string) ($values['owner_email'] ?? '')));
+            $ownerPhone = trim((string) ($values['owner_phone'] ?? ''));
+            if ($ownerName !== '' || $ownerEmail !== '' || $ownerPhone !== '') {
+                $warnings[] = 'Owner details are retained in import audit data only. No account is linked, created or invited during discovery import.';
+            }
+
+            $optional = fn (string $key) => trim((string) ($values[$key] ?? '')) === '' ? null : trim((string) $values[$key]);
+            $curriculumIds = [];
+            $curriculumNames = array_filter(array_map('trim', preg_split('/[|;]/', (string) ($values['curricula'] ?? '')) ?: []));
+            foreach ($curriculumNames as $curriculumName) {
+                $curriculum = $refs['curriculum_by_name'][$this->norm($curriculumName)] ?? null;
+                if (! $curriculum) $errors[] = 'Curriculum "'.$curriculumName.'" does not match an active FindUrSch curriculum.';
+                else $curriculumIds[] = (int) $curriculum['id'];
+            }
+
+            $locationAddress = implode(', ', array_filter([
+                $location['parish_name'], $location['subcounty_name'], $location['county_name'], $location['district_name'],
+            ]));
+            $boardingInput = $optional('boarding_type');
+            $genderInput = $optional('gender_policy');
+            $boarding = $this->enumValue($boardingInput, ['boarding', 'day', 'mixed'], 'day');
+            $gender = $this->enumValue($genderInput, ['boys', 'girls', 'mixed'], 'mixed');
+
+            $data = [
+                'owner_id' => null,
+                'type_id' => $schoolType['id'] ?? null,
+                'district_id' => $location['district_id'],
+                'county_id' => $location['county_id'],
+                'sub_county_id' => $location['sub_county_id'],
+                'parish_id' => $location['parish_id'],
+                'name' => $name,
+                'custom_fields' => [
+                    'discovery_import' => [
+                        'school_type_state' => $schoolType ? 'classified' : 'unclassified',
+                        'owner_claim_status' => 'unclaimed',
+                        'boarding_type_assumed' => $boardingInput === null,
+                        'gender_policy_assumed' => $genderInput === null,
+                        'location_completeness' => $location['completeness'],
+                        'location_resolution' => $location['resolution'],
+                    ],
+                ],
+                'tagline' => $optional('tagline'),
+                'description' => $optional('description'),
+                'founded_year' => $optional('founded_year'),
+                'registration_number' => $optional('registration_number'),
+                'town' => $optional('town'),
+                'address' => $optional('address') ?? ($locationAddress !== '' ? $locationAddress : null),
+                'phone' => $optional('phone'),
+                'email' => $optional('email'),
+                'website' => $optional('website'),
+                'whatsapp' => $optional('whatsapp'),
+                'boarding_type' => $boarding,
+                'gender_policy' => $gender,
+                'student_count_approx' => $optional('student_count_approx'),
+                'admissions_open' => false,
+                'status' => 'pending',
+                'verification_status' => 'pending',
+                'is_featured' => false,
+                'submitted_at' => now(),
+            ];
+
+            $validator = Validator::make($data, [
+                'name' => ['required', 'string', 'max:255'],
+                'tagline' => ['nullable', 'string', 'max:255'],
+                'description' => ['nullable', 'string', 'max:10000'],
+                'founded_year' => ['nullable', 'integer', 'min:1800', 'max:'.now()->year],
+                'registration_number' => ['nullable', 'string', 'max:60'],
+                'town' => ['nullable', 'string', 'max:120'],
+                'address' => ['nullable', 'string', 'max:10000'],
+                'phone' => ['nullable', 'string', 'max:30'],
+                'email' => ['nullable', 'email', 'max:255'],
+                'website' => ['nullable', 'url', 'max:255'],
+                'whatsapp' => ['nullable', 'string', 'max:30'],
+                'student_count_approx' => ['nullable', 'integer', 'min:0'],
+                'boarding_type' => ['required', 'in:boarding,day,mixed'],
+                'gender_policy' => ['required', 'in:boys,girls,mixed'],
+            ]);
+            if ($validator->fails()) array_push($errors, ...$validator->errors()->all());
+
+            $identities[$rowNumber] = [
+                'name' => $name,
+                'district_id' => $location['district_id'],
+                'sub_county_id' => $location['sub_county_id'],
+                'parish_id' => $location['parish_id'],
+                'registration_number' => $data['registration_number'],
+                'phone' => $data['phone'],
+            ];
+            $rows[] = [
+                'row_number' => $rowNumber, 'school_name' => $name,
+                'district' => $values['district'] ?? '', 'county' => $values['county'] ?? '',
+                'subcounty' => $values['subcounty'] ?? '', 'parish' => $values['parish'] ?? '',
+                'school_type' => $typeName, 'owner_name' => $ownerName,
+                'owner_email' => $ownerEmail, 'owner_phone' => $ownerPhone,
+                'owner_account_action' => 'Unclaimed · no account or invitation will be created',
+                'source_values' => $source, 'errors' => array_values(array_unique($errors)),
+                'warnings' => $warnings, 'location' => $location, 'data' => $data,
+                'curriculum_ids' => array_values(array_unique($curriculumIds)),
+            ];
+        }
+
+        if ($rows === []) {
+            throw ValidationException::withMessages(['file' => 'No school records found. Add at least one School Name and District.']);
+        }
+
+        $existingMatches = app(SchoolIdentityService::class)->findMatchesBatch($identities);
+        $seenNames = [];
+        $seenRegs = [];
+        foreach ($rows as &$row) {
+            $n = $row['row_number'];
+            $loc = $row['location'];
+            $normName = app(SchoolIdentityService::class)->normalizeName($row['school_name']);
+            $reg = app(SchoolIdentityService::class)->normalizeRegistration($row['data']['registration_number']);
+            $candidates = $existingMatches[$n] ?? [];
+
+            if ($normName !== '' && $loc['district_id'] !== null) {
+                $key = $loc['district_id'].'|'.$normName;
+                foreach ($seenNames[$key] ?? [] as $previous) {
+                    $different = ($loc['sub_county_id'] && $previous['sub_county_id'] && $loc['sub_county_id'] !== $previous['sub_county_id'])
+                        || ($loc['parish_id'] && $previous['parish_id'] && $loc['parish_id'] !== $previous['parish_id']);
+                    $candidates[] = [
+                        'id' => null, 'name' => $previous['name'], 'district' => $previous['district'],
+                        'location' => $previous['location'], 'row_number' => $previous['row'],
+                        'source' => 'same_import_file', 'match_score' => $different ? 72 : 98,
+                        'confidence' => $different ? 'possible' : 'high',
+                        'reasons' => [$different ? 'Same name and District, but different confirmed localities' : 'Same normalized name and District as an earlier row'],
+                    ];
+                }
+                $seenNames[$key][] = [
+                    'row' => $n, 'name' => $row['school_name'], 'district' => $loc['district_name'],
+                    'location' => $loc['label'], 'sub_county_id' => $loc['sub_county_id'], 'parish_id' => $loc['parish_id'],
+                ];
+            }
+            if ($reg !== '') {
+                foreach ($seenRegs[$reg] ?? [] as $previous) {
+                    $candidates[] = [
+                        'id' => null, 'name' => $previous['name'], 'district' => $previous['district'],
+                        'location' => $previous['location'], 'row_number' => $previous['row'],
+                        'source' => 'same_import_file', 'match_score' => 100, 'confidence' => 'high',
+                        'reasons' => ['Same registration number as another row in this file'],
+                    ];
+                }
+                $seenRegs[$reg][] = ['row' => $n, 'name' => $row['school_name'], 'district' => $loc['district_name'], 'location' => $loc['label']];
+            }
+
+            $unique = [];
+            foreach ($candidates as $candidate) {
+                $unique[($candidate['id'] ?? 'row').':'.($candidate['row_number'] ?? '')] = $candidate;
+            }
+            $candidates = array_values($unique);
+            usort($candidates, fn ($a, $b) => ($b['match_score'] ?? 0) <=> ($a['match_score'] ?? 0));
+            $dupSig = $this->signature(array_map(fn ($c) => [$c['id'] ?? null, $c['row_number'] ?? null, $c['match_score'] ?? 0], $candidates));
+
+            $decision = (string) ($duplicateDecisions[(string) $n] ?? '');
+            $validDup = ($duplicateSignatures[(string) $n] ?? '') !== '' && hash_equals($dupSig, (string) $duplicateSignatures[(string) $n]);
+            if (! $validDup || ! in_array($decision, ['skip', 'create_separately'], true)) {
+                if (! ($validDup && preg_match('/^update_existing:(\d+)$/', $decision, $m)
+                    && in_array((int) $m[1], array_map(fn ($c) => (int) ($c['id'] ?? 0), $candidates), true))) {
+                    $decision = '';
+                }
+            }
+
+            $allowed = ['type_id','county_id','sub_county_id','parish_id','registration_number','address','phone','email','website','whatsapp','tagline','description','founded_year','town','student_count_approx'];
+            $selected = $updateFieldDecisions[(string) $n] ?? [];
+            $selected = is_array($selected) ? array_values(array_intersect($allowed, array_map('strval', $selected))) : [];
+            $updates = [];
+            foreach ($selected as $field) {
+                $value = $row['data'][$field] ?? null;
+                if ($value !== null && $value !== '') $updates[$field] = $value;
+            }
+            if (str_starts_with($decision, 'update_existing:') && $updates === []) $decision = '';
+
+            $row['duplicate_candidates'] = $candidates;
+            $row['duplicate_signature'] = $dupSig;
+            $row['duplicate_decision'] = $decision;
+            $row['update_payload'] = $updates;
+            $row['duplicate_unresolved'] = $candidates !== [] && $decision === '';
+            $row['skipped'] = $decision === 'skip';
+            $row['ready'] = $row['errors'] === [] && ! $loc['decision_required'] && ! $row['duplicate_unresolved'] && ! $row['skipped'];
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    public function summarise(array $rows, array $schoolTypes): array
+    {
+        return [
+            'total_rows' => count($rows),
+            'ready_rows' => count(array_filter($rows, fn ($r) => $r['ready'] && ! str_starts_with($r['duplicate_decision'], 'update_existing:'))),
+            'update_rows' => count(array_filter($rows, fn ($r) => $r['ready'] && str_starts_with($r['duplicate_decision'], 'update_existing:'))),
+            'error_rows' => count(array_filter($rows, fn ($r) => $r['errors'] !== [])),
+            'duplicate_rows' => count(array_filter($rows, fn ($r) => $r['duplicate_candidates'] !== [])),
+            'unresolved_duplicate_rows' => count(array_filter($rows, fn ($r) => $r['duplicate_unresolved'])),
+            'location_review_rows' => count(array_filter($rows, fn ($r) => $r['location']['decision_required'])),
+            'skipped_rows' => count(array_filter($rows, fn ($r) => $r['skipped'])),
+            'unclaimed_rows' => count($rows),
+            'school_type_options' => array_values($schoolTypes),
+            'rows' => array_map(function ($r) {
+                $l = $r['location'];
+                return [
+                    'row_number' => $r['row_number'], 'school_name' => $r['school_name'],
+                    'district' => $r['district'], 'district_official' => $l['district_name'],
+                    'county' => $r['county'], 'county_official' => $l['county_name'],
+                    'subcounty' => $r['subcounty'], 'subcounty_official' => $l['subcounty_name'],
+                    'parish' => $r['parish'], 'parish_official' => $l['parish_name'],
+                    'school_type' => $r['school_type'] !== '' ? $r['school_type'] : 'Unclassified',
+                    'owner_name' => $r['owner_name'], 'owner_email' => $r['owner_email'],
+                    'owner_phone' => $r['owner_phone'], 'owner_account_action' => $r['owner_account_action'],
+                    'errors' => $r['errors'], 'warnings' => $r['warnings'],
+                    'location_options' => $l['options'], 'location_prompt' => $l['prompt'],
+                    'location_decision_required' => $l['decision_required'],
+                    'location_decision' => $l['decision'], 'location_signature' => $l['signature'],
+                    'location_resolution' => $l['resolution'], 'location_completeness' => $l['completeness'],
+                    'location_label' => $l['label'], 'duplicate_candidates' => $r['duplicate_candidates'],
+                    'duplicate_signature' => $r['duplicate_signature'], 'duplicate_decision' => $r['duplicate_decision'],
+                    'duplicate_unresolved' => $r['duplicate_unresolved'], 'skipped' => $r['skipped'], 'ready' => $r['ready'],
+                ];
+            }, $rows),
+        ];
+    }
+
+    public function schoolTypes(): array
+    {
+        return $this->loadReferences()['school_types'];
+    }
+
+    private function readRows(UploadedFile $file): array
+    {
+        try {
+            $type = match (strtolower($file->getClientOriginalExtension())) {
+                'csv','txt' => 'Csv', 'xls' => 'Xls', 'xlsx' => 'Xlsx',
+                default => throw new \UnexpectedValueException(),
+            };
+            $reader = IOFactory::createReader($type);
+            $reader->setReadDataOnly(true);
+            $book = $reader->load($file->getRealPath());
+            $rows = $book->getActiveSheet()->toArray(null, true, true, false);
+            $book->disconnectWorksheets();
+            return $rows;
+        } catch (\Throwable $e) {
+            throw ValidationException::withMessages(['file' => 'This file could not be read. Upload a valid CSV or Excel workbook.']);
+        }
+    }
+
+    private function findHeader(array $rows): array
+    {
+        $aliases = [
+            'school'=>'school_name','name'=>'school_name','school_type_name'=>'school_type','type'=>'school_type',
+            'district_name'=>'district','county_name'=>'county','sub_county'=>'subcounty','sub_county_name'=>'subcounty',
+            'subcounty_name'=>'subcounty','parish_name'=>'parish','town_area'=>'town','approx_learners'=>'student_count_approx',
+            'approximate_learners'=>'student_count_approx','approximate_students'=>'student_count_approx',
+            'curriculum'=>'curricula','curriculums'=>'curricula','curriculum_s'=>'curricula',
+            'phone_number'=>'phone','email_address'=>'email','whatsapp_number'=>'whatsapp','founded'=>'founded_year',
+            'registration_no'=>'registration_number','representative_name'=>'owner_name','account_owner_name'=>'owner_name',
+            'owner'=>'owner_name','representative_email'=>'owner_email','account_owner_email'=>'owner_email',
+            'representative_phone'=>'owner_phone','account_owner_phone'=>'owner_phone',
+        ];
+        foreach (array_slice($rows, 0, 30, true) as $index => $cells) {
+            $map = []; $labels = [];
+            foreach ($cells as $column => $cell) {
+                $label = trim((string) $cell);
+                $key = Str::slug($label, '_');
+                if ($key === '') continue;
+                $key = $aliases[$key] ?? $key;
+                $map[$key] = (int) $column; $labels[$key] = $label;
+            }
+            if (isset($map['school_name'], $map['district'])) return ['index'=>(int)$index,'map'=>$map,'labels'=>$labels];
+        }
+        throw ValidationException::withMessages(['file'=>'Headings must include School Name and District. All other discovery-import fields are optional.']);
+    }
+
+    private function loadReferences(): array
+    {
+        $districts = DB::table('districts')->select(['id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
+        $counties = Schema::hasTable('counties') ? DB::table('counties')->select(['id','district_id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all() : [];
+        $subFields = ['id','district_id','name'];
+        if (Schema::hasColumn('sub_counties','county_id')) $subFields[] = 'county_id';
+        $subcounties = DB::table('sub_counties')->select($subFields)->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
+        $parishes = Schema::hasTable('parishes') ? DB::table('parishes')->select(['id','sub_county_id','name'])->orderBy('name')->get()->map(fn($r)=>(array)$r)->all() : [];
+        $typeFields = ['id','name']; if (Schema::hasColumn('school_types','slug')) $typeFields[] = 'slug';
+        $types = DB::table('school_types')->select($typeFields)->orderBy('name')->get()->map(fn($r)=>(array)$r)->all();
+        $currFields = ['id','name']; if (Schema::hasColumn('curricula','abbreviation')) $currFields[] = 'abbreviation';
+        $currQuery = DB::table('curricula')->select($currFields);
+        if (Schema::hasColumn('curricula','is_active')) $currQuery->where('is_active',true);
+        $curricula = $currQuery->get()->map(fn($r)=>(array)$r)->all();
+
+        $refs = ['districts'=>$districts,'counties'=>$counties,'sub_counties'=>$subcounties,'parishes'=>$parishes,'school_types'=>$types,'curricula'=>$curricula,'district_by_id'=>[],'district_by_name'=>[],'school_type_by_name'=>[],'curriculum_by_name'=>[]];
+        foreach ($districts as $r) { $r['id']=(int)$r['id']; $refs['district_by_id'][$r['id']]=$r; $refs['district_by_name'][$this->norm($r['name'])][]=$r; }
+        foreach ($types as $r) { $refs['school_type_by_name'][$this->norm($r['name'])]=$r; if(isset($r['slug'])) $refs['school_type_by_name'][$this->norm($r['slug'])]=$r; }
+        foreach ($curricula as $r) { $refs['curriculum_by_name'][$this->norm($r['name'])]=$r; if(isset($r['abbreviation'])) $refs['curriculum_by_name'][$this->norm($r['abbreviation'])]=$r; }
+        return $refs;
+    }
+
+    private function resolveLocation(array $v, string $decision, string $providedSignature, array $refs): array
+    {
+        $districtText=trim((string)($v['district']??'')); $countyText=trim((string)($v['county']??''));
+        $subText=trim((string)($v['subcounty']??'')); $parishText=trim((string)($v['parish']??''));
+        $districtMatches=$districtText!==''?($refs['district_by_name'][$this->norm($districtText)]??[]):[];
+        $district=count($districtMatches)===1?$districtMatches[0]:null;
+        $districtOptions=[];
+        if(!$district) foreach($refs['districts'] as $d) {
+            similar_text($this->norm($districtText),$this->norm($d['name']),$score);
+            if($districtText!=='' && $score>=65) $districtOptions[]=['value'=>'district:'.$d['id'],'label'=>$d['name'],'district_id'=>(int)$d['id']];
+        }
+
+        $paths=$this->findPaths($district['id']??null,$countyText,$subText,$parishText,$refs);
+        $crossPaths=$paths===[] && ($countyText!==''||$subText!==''||$parishText!=='')
+            ? array_values(array_filter($this->findPaths(null,$countyText,$subText,$parishText,$refs),fn($p)=>!$district||(int)$p['district_id']!==(int)$district['id']))
+            : [];
+        $allPaths=$paths!==[]?$paths:$crossPaths;
+        $hasLower=$countyText!==''||$subText!==''||$parishText!=='';
+        $needs=false; $prompt=null; $resolution='district_only';
+        if(!$district) {
+            $needs=true; $prompt='Select an official District. The system will not guess it from the school name or lower-level locations.';
+        } elseif($hasLower) {
+            if($allPaths===[]) { $needs=true; $prompt='Lower-level values were not found. Correct them, choose a suggested path, or keep this confirmed District only.'; }
+            elseif($paths===[] && $crossPaths!==[]) { $needs=true; $prompt='This location exists only under another District. Select that full path to change District explicitly, or keep the chosen District only.'; }
+            elseif(count($paths)>1) { $needs=true; $prompt='Several official paths match. Choose the correct County > Subcounty > Parish path.'; }
+            elseif(count($paths)===1) {
+                $p=$paths[0];
+                $conflict=($countyText!==''&&$this->norm($p['county_name'])!==$this->norm($countyText))
+                    ||($subText!==''&&$this->norm($p['subcounty_name'])!==$this->norm($subText))
+                    ||($parishText!==''&&$this->norm($p['parish_name'])!==$this->norm($parishText));
+                $inferred=($subText!==''&&$countyText===''&&$p['county_id']!==null)
+                    ||($parishText!==''&&($countyText===''||$subText===''));
+                if($conflict||$inferred) { $needs=true; $prompt='We found an official parent path. Confirm the suggested path or keep the confirmed District only.'; }
+                else $resolution=$parishText!==''?'full_path':'partial_path';
+            }
+        }
+
+        $options=$districtOptions;
+        foreach($allPaths as $p) $options[]=['value'=>$p['value'],'label'=>$p['label'],'district_id'=>(int)$p['district_id'],'suggested'=>true,'changes_district'=>$district!==null&&(int)$p['district_id']!==(int)$district['id']];
+        if($district) $options[]=['value'=>'keep_district_only','label'=>$district['name'].' (District only)','district_id'=>(int)$district['id']];
+        $signature=$this->signature([$districtText,$countyText,$subText,$parishText,array_column($options,'value')]);
+        $valid=$providedSignature!==''&&hash_equals($signature,$providedSignature);
+
+        if($valid&&$decision==='keep_district_only'&&$district) return $this->districtOnly($district,$signature,$decision);
+        if($valid&&str_starts_with($decision,'district:')) {
+            $chosen=(int)substr($decision,9); $selected=$refs['district_by_id'][$chosen]??null;
+            if($selected&&in_array($decision,array_column($districtOptions,'value'),true)) return $this->districtOnly($selected,$signature,$decision);
+        }
+        if($valid&&$decision==='apply_suggestion'&&count($paths)===1) return $this->resolvedPath($paths[0],$signature,$decision,'inferred_path');
+        if($valid&&str_starts_with($decision,'path:')) foreach($allPaths as $p) if($p['value']===$decision) return $this->resolvedPath($p,$signature,$decision,'manually_corrected');
+
+        if(!$district) return [
+            'district_id'=>null,'county_id'=>null,'sub_county_id'=>null,'parish_id'=>null,
+            'district_name'=>null,'county_name'=>null,'subcounty_name'=>null,'parish_name'=>null,
+            'label'=>null,'completeness'=>'needs_correction','resolution'=>'unresolved_district',
+            'decision_required'=>true,'decision'=>'','signature'=>$signature,'options'=>$options,'prompt'=>$prompt,
+            'district_error'=>$districtText===''?'District is required. Select an official District.':'District "'.$districtText.'" did not match an official FindUrSch District.',
+        ];
+        if(!$hasLower) return $this->districtOnly($district,$signature,'');
+        if(!$needs&&count($paths)===1) return $this->resolvedPath($paths[0],$signature,'',$resolution);
+        return [
+            'district_id'=>(int)$district['id'],'county_id'=>null,'sub_county_id'=>null,'parish_id'=>null,
+            'district_name'=>$district['name'],'county_name'=>null,'subcounty_name'=>null,'parish_name'=>null,
+            'label'=>$district['name'],'completeness'=>'needs_correction','resolution'=>'needs_correction',
+            'decision_required'=>true,'decision'=>'','signature'=>$signature,'options'=>$options,
+            'prompt'=>$prompt??'Review the location values and choose an official path or keep District only.','district_error'=>null,
+        ];
+    }
+
+    private function findPaths(?int $districtId,string $county,string $sub,string $parish,array $refs): array
+    {
+        $countNorm=$this->norm($county); $subNorm=$this->norm($sub); $parishNorm=$this->norm($parish); $paths=[];
+        if($parishNorm!=='') {
+            foreach($refs['parishes'] as $p) {
+                if($this->norm($p['name'])!==$parishNorm) continue;
+                $path=$this->pathForParish($p,$refs);
+                if(!$path||($districtId!==null&&(int)$path['district_id']!==$districtId)) continue;
+                if($countNorm!==''&&$this->norm($path['county_name'])!==$countNorm) continue;
+                if($subNorm!==''&&$this->norm($path['subcounty_name'])!==$subNorm) continue;
+                $paths[]=$path;
+            }
+            if($paths===[]) foreach($refs['parishes'] as $p) {
+                if($this->norm($p['name'])!==$parishNorm) continue;
+                $path=$this->pathForParish($p,$refs);
+                if($path&&($districtId===null||(int)$path['district_id']===$districtId)) $paths[]=$path;
+            }
+        } elseif($subNorm!=='') {
+            foreach($refs['sub_counties'] as $s) {
+                if(($districtId!==null&&(int)$s['district_id']!==$districtId)||$this->norm($s['name'])!==$subNorm) continue;
+                $path=$this->pathForSubcounty($s,$refs);
+                if($countNorm!==''&&$this->norm($path['county_name'])!==$countNorm) continue;
+                $paths[]=$path;
+            }
+            if($paths===[]&&$countNorm!=='') foreach($refs['sub_counties'] as $s) {
+                if(($districtId===null||(int)$s['district_id']===$districtId)&&$this->norm($s['name'])===$subNorm) $paths[]=$this->pathForSubcounty($s,$refs);
+            }
+        } elseif($countNorm!=='') {
+            foreach($refs['counties'] as $c) if(($districtId===null||(int)$c['district_id']===$districtId)&&$this->norm($c['name'])===$countNorm) $paths[]=$this->pathForCounty($c,$refs);
+        }
+        $unique=[]; foreach($paths as $p) $unique[$p['value']]=$p; return array_values($unique);
+    }
+
+    private function pathForCounty(array $c,array $refs): array
+    {
+        $d=$refs['district_by_id'][(int)$c['district_id']]??null;
+        return ['value'=>'path:'.$c['district_id'].':'.$c['id'].':0:0','district_id'=>(int)$c['district_id'],'county_id'=>(int)$c['id'],'sub_county_id'=>null,'parish_id'=>null,'district_name'=>$d['name']??'','county_name'=>$c['name'],'subcounty_name'=>null,'parish_name'=>null,'label'=>implode(' > ',array_filter([$d['name']??null,$c['name']]))];
+    }
+
+    private function pathForSubcounty(array $s,array $refs): array
+    {
+        $d=$refs['district_by_id'][(int)$s['district_id']]??null; $c=null;
+        foreach($refs['counties'] as $candidate) if(!empty($s['county_id'])&&(int)$candidate['id']===(int)$s['county_id']) {$c=$candidate;break;}
+        return ['value'=>'path:'.$s['district_id'].':'.($c['id']??0).':'.$s['id'].':0','district_id'=>(int)$s['district_id'],'county_id'=>$c['id']??null,'sub_county_id'=>(int)$s['id'],'parish_id'=>null,'district_name'=>$d['name']??'','county_name'=>$c['name']??null,'subcounty_name'=>$s['name'],'parish_name'=>null,'label'=>implode(' > ',array_filter([$d['name']??null,$c['name']??null,$s['name']]))];
+    }
+
+    private function pathForParish(array $p,array $refs): ?array
+    {
+        $s=null; foreach($refs['sub_counties'] as $candidate) if((int)$candidate['id']===(int)$p['sub_county_id']) {$s=$candidate;break;}
+        if(!$s) return null; $path=$this->pathForSubcounty($s,$refs);
+        $path['value']='path:'.$path['district_id'].':'.($path['county_id']??0).':'.$path['sub_county_id'].':'.$p['id'];
+        $path['parish_id']=(int)$p['id']; $path['parish_name']=$p['name'];
+        $path['label']=implode(' > ',array_filter([$path['district_name'],$path['county_name'],$path['subcounty_name'],$p['name']]));
+        return $path;
+    }
+
+    private function districtOnly(array $d,string $sig,string $decision): array
+    {
+        return ['district_id'=>(int)$d['id'],'county_id'=>null,'sub_county_id'=>null,'parish_id'=>null,'district_name'=>$d['name'],'county_name'=>null,'subcounty_name'=>null,'parish_name'=>null,'label'=>$d['name'],'completeness'=>'district_only','resolution'=>'district_only','decision_required'=>false,'decision'=>$decision,'signature'=>$sig,'options'=>[],'prompt'=>null,'district_error'=>null];
+    }
+
+    private function resolvedPath(array $p,string $sig,string $decision,string $resolution): array
+    {
+        $full=!empty($p['parish_id']); $partial=!empty($p['sub_county_id'])||!empty($p['county_id']);
+        return ['district_id'=>(int)$p['district_id'],'county_id'=>$p['county_id']?(int)$p['county_id']:null,'sub_county_id'=>$p['sub_county_id']?(int)$p['sub_county_id']:null,'parish_id'=>$p['parish_id']?(int)$p['parish_id']:null,'district_name'=>$p['district_name'],'county_name'=>$p['county_name'],'subcounty_name'=>$p['subcounty_name'],'parish_name'=>$p['parish_name'],'label'=>$p['label'],'completeness'=>$full?'full_path':($partial?'partial_path':'district_only'),'resolution'=>$resolution,'decision_required'=>false,'decision'=>$decision,'signature'=>$sig,'options'=>[],'prompt'=>null,'district_error'=>null];
+    }
+
+    private function enumValue(?string $value,array $allowed,string $fallback): string
+    {
+        $normal=str_replace(' ','_',$this->norm($value)); return in_array($normal,$allowed,true)?$normal:$fallback;
+    }
+    private function norm(?string $value): string
+    {
+        $value=Str::ascii(mb_strtolower(trim((string)$value))); $value=str_replace(['&','+'],' and ',$value);
+        $value=preg_replace('/[^a-z0-9]+/i',' ',$value)??''; return trim(preg_replace('/\s+/',' ',$value)??'');
+    }
+    private function signature(mixed $value): string
+    {
+        return hash('sha256',json_encode($value,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)?:'');
+    }
+}

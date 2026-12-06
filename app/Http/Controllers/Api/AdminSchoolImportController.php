@@ -3,25 +3,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\County;
-use App\Models\Curriculum;
-use App\Models\District;
-use App\Models\Parish;
 use App\Models\School;
-use App\Models\SubCounty;
-use App\Models\SchoolType;
-use App\Models\User;
-use App\Services\SchoolOwnerAccountService;
-use App\Services\SchoolIdentityService;
+use App\Services\SchoolDiscoveryImportService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class AdminSchoolImportController extends Controller
 {
@@ -29,551 +20,142 @@ class AdminSchoolImportController extends Controller
     {
         $this->authorizeImport($request);
         $file = $this->validatedFile($request);
-        $rows = $this->prepareRows($file);
+        $hash = hash_file('sha256', $file->getRealPath());
+        if (! is_string($hash)) return response()->json(['message'=>'Could not fingerprint the uploaded workbook.'],422);
 
-        return response()->json(['data' => $this->summarise($rows)]);
+        $service = app(SchoolDiscoveryImportService::class);
+        $rows = $service->prepare($file);
+        $summary = $service->summarise($rows,$service->schoolTypes());
+        $summary['file_name']=$file->getClientOriginalName();
+        $summary['preview_token']=hash('sha256',$request->user()->id.'|'.$hash.'|findursch-discovery-v1');
+        return response()->json(['data'=>$summary]);
     }
 
     public function import(Request $request): JsonResponse
     {
         $this->authorizeImport($request);
-        $file = $this->validatedFile($request);
-        $rawDecisions = (string) $request->input('duplicate_decisions', '{}');
-        $duplicateDecisions = json_decode($rawDecisions, true);
-        if (! is_array($duplicateDecisions)) {
-            return response()->json(['message' => 'Duplicate decisions are invalid. Recheck the import file.'], 422);
-        }
-        $rows = $this->prepareRows($file, $duplicateDecisions);
-        $summary = $this->summarise($rows);
+        $file=$this->validatedFile($request);
+        $valid=Validator::make($request->all(),[
+            'preview_token'=>['required','string','size:64'],
+            'duplicate_decisions'=>['nullable','string'],'location_decisions'=>['nullable','string'],
+            'duplicate_signatures'=>['nullable','string'],'location_signatures'=>['nullable','string'],
+            'update_field_decisions'=>['nullable','string'],
+        ]);
+        if($valid->fails()) return response()->json(['message'=>'Check the file again before importing. The preview confirmation is missing or invalid.'],422);
 
-        if ($summary['total_rows'] === 0) {
-            return response()->json(['message' => 'No school records were found below the column headings.'], 422);
-        }
+        $hash=hash_file('sha256',$file->getRealPath());
+        $token=(string)$request->input('preview_token');
+        $expected=is_string($hash)?hash('sha256',$request->user()->id.'|'.$hash.'|findursch-discovery-v1'):'';
+        if($expected===''||!hash_equals($expected,$token)) return response()->json(['message'=>'The file has changed since preview. Run Check file again.'],409);
 
-        if ($summary['unresolved_duplicate_rows'] > 0) {
-            return response()->json([
-                'message' => 'Review every possible duplicate and choose whether to skip it or create a separate school.',
-                'data' => $summary,
-            ], 422);
-        }
+        if(!$this->schemaReady()) return response()->json(['message'=>'The discovery-import migration has not been applied. Nothing was imported. Reconcile existing migration history before applying it.'],503);
 
-        if ($summary['error_rows'] > 0) {
-            return response()->json([
-                'message' => 'Some rows need attention. Correct the errors and upload the file again.',
-                'data' => $summary,
-            ], 422);
-        }
+        $maps=[];
+        foreach(['duplicate_decisions','location_decisions','duplicate_signatures','location_signatures','update_field_decisions'] as $field) $maps[$field]=$this->decodeMap($request->input($field),$field);
 
-        $result = DB::transaction(function () use ($rows): array {
-            $count = 0;
-            $skippedCount = 0;
-            $invitationOwners = [];
-            $ownerAccounts = app(SchoolOwnerAccountService::class);
+        $service=app(SchoolDiscoveryImportService::class);
+        $rows=$service->prepare($file,$maps['duplicate_decisions'],$maps['location_decisions'],$maps['duplicate_signatures'],$maps['location_signatures'],$maps['update_field_decisions']);
+        $summary=$service->summarise($rows,$service->schoolTypes());
+        $processable=array_filter($rows,fn($r)=>$r['skipped']||($r['ready']&&($r['duplicate_candidates']===[]||$r['duplicate_decision']==='create_separately'||str_starts_with($r['duplicate_decision'],'update_existing:'))));
+        if($processable===[]) return response()->json(['message'=>'No rows are ready. Resolve School Name, District, location and duplicate decisions. Nothing was saved.','data'=>$summary],422);
 
-            foreach ($rows as $row) {
-                if ($row['skipped']) {
-                    $skippedCount++;
-                    continue;
-                }
+        $tokenHash=hash('sha256',$token);
+        $prior=DB::table('school_import_batches')->where('token_hash',$tokenHash)->first();
+        if($prior) return $this->priorResult($prior);
 
-                if (! $row['ready']) {
-                    continue;
-                }
-
-                $owner = $ownerAccounts->resolveOrCreate($row['owner'], (int) $row['data']['district_id']);
-                $school = School::query()->create([
-                    ...$row['data'],
-                    'owner_id' => $owner['user']->id,
+        try {
+            $result=DB::transaction(function() use($rows,$request,$tokenHash,$file,$hash) {
+                $batch=DB::table('school_import_batches')->insertGetId([
+                    'token_hash'=>$tokenHash,'file_name'=>Str::limit($file->getClientOriginalName(),255,''),
+                    'file_sha256'=>$hash,'created_by'=>$request->user()->id,'source_row_count'=>count($rows),
+                    'imported_rows'=>0,'updated_rows'=>0,'skipped_rows'=>0,'unresolved_rows'=>0,'status'=>'processing',
+                    'created_at'=>now(),'updated_at'=>now(),
                 ]);
-
-                if ($row['curriculum_ids'] !== []) {
-                    $school->curricula()->sync($row['curriculum_ids']);
+                $counts=['imported'=>0,'updated'=>0,'skipped'=>0,'unresolved'=>0];
+                $audit=[];
+                foreach(array_chunk($rows,200) as $chunk) {
+                    foreach($chunk as $r) {
+                        $schoolId=null; $action='needs_review'; $updated=[];
+                        if($r['skipped']) {$action='skipped_duplicate';$counts['skipped']++;}
+                        elseif($r['ready']&&str_starts_with($r['duplicate_decision'],'update_existing:')) {
+                            $id=(int)substr($r['duplicate_decision'],strlen('update_existing:'));
+                            $target=School::query()->findOrFail($id);
+                            foreach($r['update_payload'] as $field=>$value){$target->{$field}=$value;$updated[]=$field;}
+                            if($updated!==[]){$target->save();$schoolId=(int)$target->id;$action='updated_selected_fields';$counts['updated']++;}
+                            else {$action='needs_duplicate_review';$counts['unresolved']++;}
+                        } elseif($r['ready']) {
+                            $school=School::query()->create($r['data']);
+                            if($r['curriculum_ids']!==[]) $school->curricula()->sync($r['curriculum_ids']);
+                            $schoolId=(int)$school->id;$action='imported_unclaimed';$counts['imported']++;
+                        } else {
+                            $counts['unresolved']++;
+                            if($r['errors']!==[]) $action='blocked_validation';
+                            elseif($r['location']['decision_required']) $action='needs_location_review';
+                            elseif($r['duplicate_unresolved']) $action='needs_duplicate_review';
+                        }
+                        $l=$r['location'];
+                        $audit[]=[
+                            'batch_id'=>$batch,'row_number'=>$r['row_number'],'school_id'=>$schoolId,'action'=>$action,
+                            'source_values'=>json_encode($r['source_values'],JSON_UNESCAPED_UNICODE),
+                            'corrected_values'=>json_encode(['name'=>$r['school_name'],'district_id'=>$r['data']['district_id'],'county_id'=>$r['data']['county_id'],'sub_county_id'=>$r['data']['sub_county_id'],'parish_id'=>$r['data']['parish_id'],'type_id'=>$r['data']['type_id'],'owner_id'=>null,'address'=>$r['data']['address']],JSON_UNESCAPED_UNICODE),
+                            'location_resolution'=>json_encode(['source'=>['district'=>$r['district'],'county'=>$r['county'],'subcounty'=>$r['subcounty'],'parish'=>$r['parish']],'official'=>['district'=>$l['district_name'],'county'=>$l['county_name'],'subcounty'=>$l['subcounty_name'],'parish'=>$l['parish_name']],'completeness'=>$l['completeness'],'resolution'=>$l['resolution'],'decision'=>$l['decision']],JSON_UNESCAPED_UNICODE),
+                            'duplicate_matches'=>json_encode($r['duplicate_candidates'],JSON_UNESCAPED_UNICODE),
+                            'validation_errors'=>json_encode(['errors'=>$r['errors'],'warnings'=>$r['warnings']],JSON_UNESCAPED_UNICODE),
+                            'updated_fields'=>json_encode($updated,JSON_UNESCAPED_UNICODE),
+                            'duplicate_decision'=>$r['duplicate_decision']?:null,'location_decision'=>$l['decision']?:null,
+                            'created_at'=>now(),'updated_at'=>now(),
+                        ];
+                    }
+                    if($audit!==[]){DB::table('school_import_rows')->insert($audit);$audit=[];}
                 }
-
-                if ($owner['invitation_pending']) {
-                    $invitationOwners[$owner['user']->id] = $owner['user'];
-                }
-
-                $count++;
-            }
-
-            return ['count' => $count, 'skipped_count' => $skippedCount, 'invitation_owners' => array_values($invitationOwners)];
-        });
-
-        $sentInvitations = 0;
-        $failedInvitations = 0;
-        $ownerAccounts = app(SchoolOwnerAccountService::class);
-        foreach ($result['invitation_owners'] as $owner) {
-            try {
-                if ($ownerAccounts->sendInvitation($owner) === Password::RESET_LINK_SENT) {
-                    $sentInvitations++;
-                } else {
-                    $failedInvitations++;
-                }
-            } catch (\Throwable $exception) {
-                report($exception);
-                $failedInvitations++;
-            }
+                DB::table('school_import_batches')->where('id',$batch)->update([
+                    'imported_rows'=>$counts['imported'],'updated_rows'=>$counts['updated'],'skipped_rows'=>$counts['skipped'],
+                    'unresolved_rows'=>$counts['unresolved'],'status'=>'completed','updated_at'=>now(),
+                ]);
+                return ['imported_rows'=>$counts['imported'],'updated_rows'=>$counts['updated'],'skipped_rows'=>$counts['skipped'],'unresolved_rows'=>$counts['unresolved'],'file_name'=>$file->getClientOriginalName()];
+            });
+        } catch(QueryException $e) {
+            $prior=DB::table('school_import_batches')->where('token_hash',$tokenHash)->first();
+            if($prior) return $this->priorResult($prior);
+            throw $e;
         }
-
         return response()->json([
-            'message' => $result['count'].' school record'.($result['count'] === 1 ? '' : 's').' imported successfully; '.$result['skipped_count'].' duplicate row(s) skipped. Imported schools are awaiting review.',
-            'data' => [
-                'imported_rows' => $result['count'],
-                'skipped_rows' => $result['skipped_count'],
-                'owner_invitations_sent' => $sentInvitations,
-                'owner_invitations_failed' => $failedInvitations,
-                'file_name' => $file->getClientOriginalName(),
-            ],
+            'message'=>$result['imported_rows'].' school(s) imported as pending, unverified and unclaimed; '.$result['updated_rows'].' existing record(s) updated; '.$result['skipped_rows'].' duplicate row(s) skipped; '.$result['unresolved_rows'].' row(s) left for correction.',
+            'data'=>$result+['error_rows'=>$summary['error_rows'],'location_review_rows'=>$summary['location_review_rows'],'duplicate_review_rows'=>$summary['unresolved_duplicate_rows']],
         ]);
     }
 
     private function authorizeImport(Request $request): void
     {
-        $user = $request->user();
-
-        abort_unless(
-            $user && ($user->hasRole('admin') || $user->can('admin.schools.edit_any')),
-            403,
-            'Your administrator role does not have permission to import school records.'
-        );
+        $user=$request->user();
+        abort_unless($user&&($user->hasRole('admin')||$user->can('admin.schools.edit_any')),403,'Your administrator role cannot import school records.');
     }
-
     private function validatedFile(Request $request): UploadedFile
     {
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'max:20480', 'mimes:csv,txt,xlsx,xls'],
-        ]);
-
-        return $validated['file'];
+        return $request->validate(['file'=>['required','file','max:20480','mimes:csv,txt,xlsx,xls']])['file'];
     }
-
-    /**
-     * Read a branded CSV or Excel template, locate its actual heading row,
-     * resolve names against the existing reference lists and validate every
-     * record before anything is written to the database.
-     *
-     * @return array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, owner:array<string,mixed>, errors:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
-     */
-    private function prepareRows(UploadedFile $file, array $duplicateDecisions = []): array
+    private function decodeMap(mixed $value,string $label): array
     {
-        try {
-            $extension = strtolower($file->getClientOriginalExtension());
-            $readerType = match ($extension) {
-                'csv', 'txt' => 'Csv',
-                'xls' => 'Xls',
-                'xlsx' => 'Xlsx',
-                default => throw new \UnexpectedValueException('Unsupported import file type.'),
-            };
-            $reader = IOFactory::createReader($readerType);
-            $reader->setReadDataOnly(true);
-            $spreadsheet = $reader->load($file->getRealPath());
-            $sheetRows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
-            $spreadsheet->disconnectWorksheets();
-        } catch (\Throwable $exception) {
-            throw ValidationException::withMessages([
-                'file' => 'This file could not be read. Upload a valid CSV or Excel workbook.',
-            ]);
-        }
-
-        $aliases = [
-            'school' => 'school_name',
-            'name' => 'school_name',
-            'school_type_name' => 'school_type',
-            'type' => 'school_type',
-            'district_name' => 'district',
-            'county_name' => 'county',
-            'sub_county' => 'subcounty',
-            'sub_county_name' => 'subcounty',
-            'subcounty_name' => 'subcounty',
-            'parish_name' => 'parish',
-            'town_area' => 'town',
-            'approx_learners' => 'student_count_approx',
-            'approximate_learners' => 'student_count_approx',
-            'approximate_students' => 'student_count_approx',
-            'curriculum' => 'curricula',
-            'curriculums' => 'curricula',
-            'curriculum_s' => 'curricula',
-            'phone_number' => 'phone',
-            'email_address' => 'email',
-            'whatsapp_number' => 'whatsapp',
-            'founded' => 'founded_year',
-            'registration_no' => 'registration_number',
-            'representative_name' => 'owner_name',
-            'account_owner_name' => 'owner_name',
-            'owner' => 'owner_name',
-            'representative_email' => 'owner_email',
-            'account_owner_email' => 'owner_email',
-            'representative_phone' => 'owner_phone',
-            'account_owner_phone' => 'owner_phone',
-        ];
-
-        $headerIndex = null;
-        $headerMap = [];
-
-        foreach (array_slice($sheetRows, 0, 30, true) as $index => $cells) {
-            $candidate = [];
-
-            foreach ($cells as $column => $cell) {
-                $header = Str::slug(trim((string) $cell), '_');
-
-                if ($header === '') {
-                    continue;
-                }
-
-                $header = $aliases[$header] ?? $header;
-                $candidate[$header] = (int) $column;
-            }
-
-            if (count(array_intersect(['school_name', 'school_type', 'district', 'county', 'subcounty', 'owner_name', 'owner_email'], array_keys($candidate))) === 7) {
-                $headerIndex = (int) $index;
-                $headerMap = $candidate;
-                break;
-            }
-        }
-
-        if ($headerIndex === null) {
-            throw ValidationException::withMessages([
-                'file' => 'The template headings were not found. Use the FindUrSch school import template and keep the required headings unchanged.',
-            ]);
-        }
-
-        $prepared = [];
-        $seenInFile = [];
-
-        foreach (array_slice($sheetRows, $headerIndex + 1, null, true) as $index => $cells) {
-            $values = [];
-
-            foreach ($headerMap as $key => $column) {
-                $value = $cells[$column] ?? null;
-                $values[$key] = is_scalar($value) ? trim((string) $value) : '';
-            }
-
-            $name = trim((string) ($values['school_name'] ?? ''));
-
-            // The branded template includes one clearly labelled example row.
-            if (Str::startsWith(Str::lower($name), 'example row -')) {
-                continue;
-            }
-
-            if (count(array_filter($values, fn ($value) => $value !== '')) === 0) {
-                continue;
-            }
-
-            $rowNumber = (int) $index + 1;
-            $errors = [];
-            $districtName = trim((string) ($values['district'] ?? ''));
-            $countyName = trim((string) ($values['county'] ?? ''));
-            $subCountyName = trim((string) ($values['subcounty'] ?? ''));
-            $parishName = trim((string) ($values['parish'] ?? ''));
-            $typeName = trim((string) ($values['school_type'] ?? ''));
-            $ownerName = trim((string) ($values['owner_name'] ?? ''));
-            $ownerEmail = Str::lower(trim((string) ($values['owner_email'] ?? '')));
-            $ownerPhone = trim((string) ($values['owner_phone'] ?? ''));
-
-            if ($name === '') {
-                $errors[] = 'School Name is required.';
-            }
-            if ($ownerName === '') {
-                $errors[] = 'Owner Name is required so the school can receive a login account.';
-            }
-            if ($ownerEmail === '' || ! filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = 'A valid Owner Email is required for the school login account.';
-            }
-
-            // Resolve each location strictly within its parent. This prevents a
-            // County, Subcounty or Parish with the same name elsewhere in Uganda
-            // from being linked to the wrong District.
-            $districtMatches = $districtName !== ''
-                ? District::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($districtName)])->get()
-                : collect();
-            $district = null;
-            if ($districtName === '') {
-                $errors[] = 'District is required.';
-            } elseif ($districtMatches->isEmpty()) {
-                $errors[] = 'District "'.$districtName.'" does not match an existing district.';
-            } elseif ($districtMatches->count() > 1) {
-                $errors[] = 'District "'.$districtName.'" matches more than one district. The import needs an unambiguous district record.';
-            } else {
-                $district = $districtMatches->first();
-            }
-
-            $county = $district && $countyName !== ''
-                ? County::query()
-                    ->where('district_id', $district->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($countyName)])
-                    ->first()
-                : null;
-            if ($countyName === '') {
-                $errors[] = 'County is required.';
-            } elseif (! $county) {
-                $errors[] = 'County "'.$countyName.'" was not found under District "'.$districtName.'".';
-            }
-
-            $subCounty = $county && $subCountyName !== ''
-                ? SubCounty::query()
-                    ->where('district_id', $district->id)
-                    ->where('county_id', $county->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($subCountyName)])
-                    ->first()
-                : null;
-            if ($subCountyName === '') {
-                $errors[] = 'Subcounty is required.';
-            } elseif (! $subCounty) {
-                $errors[] = 'Subcounty "'.$subCountyName.'" was not found under County "'.$countyName.'".';
-            }
-
-            $parish = null;
-            if ($parishName !== '') {
-                $parish = $subCounty
-                    ? Parish::query()
-                        ->where('sub_county_id', $subCounty->id)
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($parishName)])
-                        ->first()
-                    : null;
-
-                if (! $parish) {
-                    $errors[] = 'Parish "'.$parishName.'" was not found under Subcounty "'.$subCountyName.'".';
-                }
-            }
-
-            $schoolType = $typeName !== ''
-                ? SchoolType::query()
-                    ->where(fn ($query) => $query
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($typeName)])
-                        ->orWhereRaw('LOWER(slug) = ?', [Str::slug($typeName)]))
-                    ->first()
-                : null;
-            if ($typeName === '' || ! $schoolType) {
-                $errors[] = $typeName === ''
-                    ? 'School Type is required.'
-                    : 'School Type "'.$typeName.'" does not match an existing school type.';
-            }
-
-            $normaliseChoice = function (?string $value): string {
-                $value = mb_strtolower(trim((string) $value));
-                $value = str_replace('&', ' and ', $value);
-                $value = preg_replace('/[^a-z0-9]+/i', ' ', $value) ?? '';
-                return trim(preg_replace('/\s+/', ' ', $value) ?? '');
-            };
-
-            $boardingInput = $normaliseChoice($values['boarding_type'] ?? 'day');
-            $boarding = match ($boardingInput) {
-                '', 'day', 'day only', 'day school' => 'day',
-                'boarding', 'boarding only', 'boarding school', 'full boarding' => 'boarding',
-                'mixed', 'both', 'day and boarding', 'day boarding', 'day plus boarding', 'mixed day and boarding' => 'mixed',
-                default => str_replace(' ', '_', $boardingInput),
-            };
-
-            $genderInput = $normaliseChoice($values['gender_policy'] ?? 'mixed');
-            $gender = match ($genderInput) {
-                '', 'mixed', 'both', 'mixed boys and girls', 'boys and girls' => 'mixed',
-                'boys', 'boys only', 'male' => 'boys',
-                'girls', 'girls only', 'female' => 'girls',
-                default => str_replace(' ', '_', $genderInput),
-            };
-
-            $optional = function (string $key) use ($values): ?string {
-                $value = trim((string) ($values[$key] ?? ''));
-
-                return $value === '' ? null : $value;
-            };
-
-            $ownerDetails = [
-                'name' => $ownerName,
-                'email' => $ownerEmail,
-                'phone' => $ownerPhone,
-            ];
-            if ($ownerEmail !== '' && filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
-                $existingOwner = User::query()->whereRaw('LOWER(email) = ?', [$ownerEmail])->first();
-                if ($existingOwner && $existingOwner->user_type !== 'school_owner') {
-                    $errors[] = 'Owner Email already belongs to a non-school-owner account. Use a school-owner account or another email.';
-                } elseif ($existingOwner && (in_array($existingOwner->status, ['suspended', 'banned'], true) || ($existingOwner->status === 'inactive' && ! $existingOwner->owner_invitation_pending))) {
-                    $errors[] = 'The selected school-owner account is inactive or restricted. Reactivate it before importing this school.';
-                }
-            }
-
-            $locationAddress = implode(', ', array_filter([
-                $parish?->name,
-                $subCounty?->name,
-                $county?->name,
-                $district?->name,
-            ]));
-
-            $data = [
-                'type_id' => $schoolType?->id,
-                'district_id' => $district?->id,
-                'county_id' => $county?->id,
-                'sub_county_id' => $subCounty?->id,
-                'parish_id' => $parish?->id,
-                'name' => $name,
-                // Keep unprovided descriptive/contact information empty so an
-                // administrator can complete each school's real details later.
-                'tagline' => $optional('tagline'),
-                'description' => $optional('description'),
-                'founded_year' => $optional('founded_year'),
-                'registration_number' => $optional('registration_number'),
-                // Retain the subcounty name in the legacy town field for older views.
-                'town' => $optional('town') ?? $subCounty?->name,
-                // The verified location hierarchy provides a useful address when
-                // no street address has been supplied; it does not invent contacts.
-                'address' => $optional('address') ?? ($locationAddress !== '' ? $locationAddress : null),
-                'phone' => $optional('phone'),
-                'email' => $optional('email'),
-                'website' => $optional('website'),
-                'whatsapp' => $optional('whatsapp'),
-                'boarding_type' => $boarding,
-                'gender_policy' => $gender,
-                'student_count_approx' => $optional('student_count_approx'),
-                'admissions_open' => false,
-                // Bulk-imported listings are always held for administrator review.
-                'status' => 'pending',
-                'verification_status' => 'pending',
-                'is_featured' => false,
-                'submitted_at' => now(),
-            ];
-
-            $validator = Validator::make($data, [
-                'name' => ['required', 'string', 'max:255'],
-                'tagline' => ['nullable', 'string', 'max:255'],
-                'description' => ['nullable', 'string', 'max:10000'],
-                'founded_year' => ['nullable', 'integer', 'min:1800', 'max:'.now()->year],
-                'registration_number' => ['nullable', 'string', 'max:60'],
-                'town' => ['nullable', 'string', 'max:120'],
-                'address' => ['nullable', 'string', 'max:10000'],
-                'phone' => ['nullable', 'string', 'max:30'],
-                'email' => ['nullable', 'email', 'max:255'],
-                'website' => ['nullable', 'url', 'max:255'],
-                'whatsapp' => ['nullable', 'string', 'max:30'],
-                'boarding_type' => ['required', 'in:boarding,day,mixed'],
-                'gender_policy' => ['required', 'in:boys,girls,mixed'],
-                'student_count_approx' => ['nullable', 'integer', 'min:0'],
-            ]);
-
-            if ($validator->fails()) {
-                array_push($errors, ...$validator->errors()->all());
-            }
-
-            $curriculumIds = [];
-            $curriculumNames = array_filter(array_map('trim', preg_split('/[|;]/', (string) ($values['curricula'] ?? '')) ?: []));
-
-            foreach ($curriculumNames as $curriculumName) {
-                $curriculum = Curriculum::query()
-                    ->where('is_active', true)
-                    ->where(fn ($query) => $query
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($curriculumName)])
-                        ->orWhereRaw('LOWER(abbreviation) = ?', [mb_strtolower($curriculumName)]))
-                    ->first();
-
-                if (! $curriculum) {
-                    $errors[] = 'Curriculum "'.$curriculumName.'" does not match an existing curriculum.';
-                    continue;
-                }
-
-                $curriculumIds[] = (int) $curriculum->id;
-            }
-
-            $duplicateCandidates = [];
-            if ($district && $name !== '') {
-                $identities = app(SchoolIdentityService::class);
-                $duplicateCandidates = $identities->findMatches([
-                    'name' => $name,
-                    'district_id' => $district->id,
-                    'sub_county_id' => $subCounty?->id,
-                    'registration_number' => $data['registration_number'] ?? null,
-                    'phone' => $data['phone'] ?? null,
-                ]);
-
-                $duplicateKey = $identities->normalizeName($name).'|'.$district->id;
-                if (isset($seenInFile[$duplicateKey])) {
-                    $duplicateCandidates[] = [
-                        'id' => null,
-                        'name' => $seenInFile[$duplicateKey]['school_name'],
-                        'match_score' => 100,
-                        'confidence' => 'high',
-                        'source' => 'same_import_file',
-                        'row_number' => $seenInFile[$duplicateKey]['row_number'],
-                        'reasons' => ['Same normalized name and district as an earlier row in this file'],
-                    ];
-                }
-                $seenInFile[$duplicateKey] = [
-                    'row_number' => $rowNumber,
-                    'school_name' => $name,
-                ];
-            }
-
-            $decision = (string) ($duplicateDecisions[(string) $rowNumber] ?? '');
-            $decision = in_array($decision, ['skip', 'create_separately'], true) ? $decision : '';
-            $skipped = $decision === 'skip';
-            $unresolvedDuplicate = $duplicateCandidates !== [] && $decision === '';
-
-            $prepared[] = [
-                'row_number' => $rowNumber,
-                'school_name' => $name,
-                'district' => $districtName,
-                'county' => $countyName,
-                'subcounty' => $subCountyName,
-                'parish' => $parishName,
-                'school_type' => $typeName,
-                'owner' => $ownerDetails,
-                'errors' => array_values(array_unique($errors)),
-                'duplicate_candidates' => $duplicateCandidates,
-                'duplicate_decision' => $decision,
-                'duplicate_unresolved' => $unresolvedDuplicate,
-                'skipped' => $skipped,
-                'ready' => $errors === [] && ! $unresolvedDuplicate && ! $skipped,
-                'data' => $data,
-                'curriculum_ids' => array_values(array_unique($curriculumIds)),
-            ];
-        }
-
-        if ($prepared === []) {
-            throw ValidationException::withMessages([
-                'file' => 'No school records were found below the column headings. Add one school per row and try again.',
-            ]);
-        }
-
-        return $prepared;
+        if($value===null||$value==='') return [];
+        if(!is_string($value)) abort(422,$label.' must be JSON.');
+        $decoded=json_decode($value,true);
+        if(!is_array($decoded)) abort(422,$label.' are invalid JSON.');
+        return $decoded;
     }
-
-    /**
-     * @param  array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, errors:array<int,string>, ready:bool}>  $rows
-     * @return array<string, mixed>
-     */
-    private function summarise(array $rows): array
+    private function schemaReady(): bool
     {
-        $ready = count(array_filter($rows, fn ($row) => $row['ready']));
-        $errors = count(array_filter($rows, fn ($row) => $row['errors'] !== []));
-        $duplicates = count(array_filter($rows, fn ($row) => $row['duplicate_candidates'] !== []));
-        $unresolved = count(array_filter($rows, fn ($row) => $row['duplicate_unresolved']));
-        $skipped = count(array_filter($rows, fn ($row) => $row['skipped']));
-
-        return [
-            'total_rows' => count($rows),
-            'ready_rows' => $ready,
-            'error_rows' => $errors,
-            'duplicate_rows' => $duplicates,
-            'unresolved_duplicate_rows' => $unresolved,
-            'skipped_rows' => $skipped,
-            'rows' => array_map(fn ($row) => [
-                'row_number' => $row['row_number'],
-                'school_name' => $row['school_name'],
-                'district' => $row['district'],
-                'county' => $row['county'],
-                'subcounty' => $row['subcounty'],
-                'parish' => $row['parish'],
-                'school_type' => $row['school_type'],
-                'owner_name' => $row['owner']['name'],
-                'owner_email' => $row['owner']['email'],
-                'owner_account_action' => User::query()->whereRaw('LOWER(email) = ?', [$row['owner']['email']])->where('user_type', 'school_owner')->exists()
-                    ? 'Link existing account'
-                    : 'Create account and send invitation',
-                'errors' => $row['errors'],
-                'duplicate_candidates' => $row['duplicate_candidates'],
-                'duplicate_decision' => $row['duplicate_decision'],
-                'skipped' => $row['skipped'],
-                'ready' => $row['ready'],
-            ], $rows),
-        ];
+        foreach(['normalized_name','deleted_at','custom_fields','owner_id','type_id','county_id','parish_id','sub_county_id'] as $c) if(!Schema::hasColumn('schools',$c)) return false;
+        foreach(['school_import_batches','school_import_rows'] as $t) if(!Schema::hasTable($t)) return false;
+        $owner=DB::selectOne("SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='schools' AND column_name='owner_id'");
+        $type=DB::selectOne("SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='schools' AND column_name='type_id'");
+        return $owner?->is_nullable==='YES'&&$type?->is_nullable==='YES';
+    }
+    private function priorResult(object $prior): JsonResponse
+    {
+        return response()->json(['message'=>'This checked workbook has already been processed. No duplicate import was created.','data'=>[
+            'imported_rows'=>(int)$prior->imported_rows,'updated_rows'=>(int)$prior->updated_rows,
+            'skipped_rows'=>(int)$prior->skipped_rows,'unresolved_rows'=>(int)$prior->unresolved_rows,
+            'already_processed'=>true,'file_name'=>$prior->file_name,
+        ]]);
     }
 }
