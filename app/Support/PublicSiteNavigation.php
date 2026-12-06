@@ -43,10 +43,12 @@ final class PublicSiteNavigation
                     return null;
                 }
 
-                $href = trim((string) ($entry['href'] ?? ''));
-                if ($href === '') {
+                $hrefValue = $entry['href'] ?? null;
+                if (! is_string($hrefValue) || trim($hrefValue) === '') {
                     return null;
                 }
+
+                $href = trim($hrefValue);
 
                 $parts = parse_url($href);
                 if (! is_array($parts)) {
@@ -69,7 +71,8 @@ final class PublicSiteNavigation
                     return null;
                 }
 
-                $label = trim(strip_tags((string) ($entry['label'] ?? '')));
+                $labelValue = $entry['label'] ?? null;
+                $label = is_string($labelValue) ? trim(strip_tags($labelValue)) : '';
 
                 return [
                     'label' => $label !== '' ? mb_substr($label, 0, 50) : $default['label'],
@@ -89,7 +92,12 @@ final class PublicSiteNavigation
                 return false;
             }
 
-            $parts = parse_url(trim((string) ($entry['href'] ?? '')));
+            $href = $entry['href'] ?? null;
+            if (! is_string($href)) {
+                return false;
+            }
+
+            $parts = parse_url(trim($href));
             return is_array($parts) && ('/'.trim((string) ($parts['path'] ?? '/'), '/')) === '/jobs';
         });
 
