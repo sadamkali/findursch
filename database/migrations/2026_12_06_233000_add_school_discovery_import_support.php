@@ -37,6 +37,7 @@ return new class extends Migration
             $table->unsignedInteger('row_number');
             $table->foreignId('school_id')->nullable()->constrained('schools')->nullOnDelete();
             $table->string('action', 40);
+            $table->string('file_sha256', 64);
             $table->jsonb('source_values')->nullable();
             $table->jsonb('corrected_values')->nullable();
             $table->jsonb('location_resolution')->nullable();

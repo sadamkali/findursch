@@ -20,7 +20,8 @@ class SchoolDiscoveryImportService
         array $locationDecisions = [],
         array $duplicateSignatures = [],
         array $locationSignatures = [],
-        array $updateFieldDecisions = []
+        array $updateFieldDecisions = [],
+        array $alreadyProcessedRows = []
     ): array {
         $rawRows = $this->readRows($file);
         $header = $this->findHeader($rawRows);
@@ -265,14 +266,16 @@ class SchoolDiscoveryImportService
                 }
             }
 
-            $row['duplicate_candidates'] = $candidates;
+            $alreadyProcessed = ! empty($alreadyProcessedRows[(string) $n]);
+            $row['already_processed'] = $alreadyProcessed;
+            $row['duplicate_candidates'] = $alreadyProcessed ? [] : $candidates;
             $row['update_preview'] = $updatePreview;
             $row['duplicate_signature'] = $dupSig;
             $row['duplicate_decision'] = $decision;
             $row['update_payload'] = $updates;
-            $row['duplicate_unresolved'] = $candidates !== [] && $decision === '';
-            $row['skipped'] = $decision === 'skip';
-            $row['ready'] = $row['errors'] === [] && ! $loc['decision_required'] && ! $row['duplicate_unresolved'] && ! $row['skipped'];
+            $row['duplicate_unresolved'] = ! $alreadyProcessed && $candidates !== [] && $decision === '';
+            $row['skipped'] = ! $alreadyProcessed && $decision === 'skip';
+            $row['ready'] = ! $alreadyProcessed && $row['errors'] === [] && ! $loc['decision_required'] && ! $row['duplicate_unresolved'] && ! $row['skipped'];
         }
         unset($row);
 
@@ -290,7 +293,8 @@ class SchoolDiscoveryImportService
             'unresolved_duplicate_rows' => count(array_filter($rows, fn ($r) => $r['duplicate_unresolved'])),
             'location_review_rows' => count(array_filter($rows, fn ($r) => $r['location']['decision_required'])),
             'skipped_rows' => count(array_filter($rows, fn ($r) => $r['skipped'])),
-            'unclaimed_rows' => count($rows),
+            'unclaimed_rows' => count(array_filter($rows, fn ($r) => ! ($r['already_processed'] ?? false))),
+            'already_processed_rows' => count(array_filter($rows, fn ($r) => $r['already_processed'] ?? false)),
             'school_type_options' => array_values($schoolTypes),
             'rows' => array_map(function ($r) {
                 $l = $r['location'];
@@ -309,6 +313,7 @@ class SchoolDiscoveryImportService
                     'location_decision' => $l['decision'], 'location_signature' => $l['signature'],
                     'location_resolution' => $l['resolution'], 'location_completeness' => $l['completeness'],
                     'location_label' => $l['label'], 'duplicate_candidates' => $r['duplicate_candidates'],
+                    'already_processed' => $r['already_processed'] ?? false,
                     'update_preview' => $r['update_preview'] ?? [],
                     'duplicate_signature' => $r['duplicate_signature'], 'duplicate_decision' => $r['duplicate_decision'],
                     'duplicate_unresolved' => $r['duplicate_unresolved'], 'skipped' => $r['skipped'], 'ready' => $r['ready'],

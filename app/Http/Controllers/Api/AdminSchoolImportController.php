@@ -24,10 +24,22 @@ class AdminSchoolImportController extends Controller
         if (! is_string($hash)) return response()->json(['message'=>'Could not fingerprint the uploaded workbook.'],422);
 
         $service = app(SchoolDiscoveryImportService::class);
-        $rows = $service->prepare($file);
+        $previewToken = hash('sha256',$request->user()->id.'|'.$hash.'|findursch-discovery-v1');
+        $batchTokenHash = hash('sha256',$previewToken);
+        $priorBatch = DB::table('school_import_batches')->where('token_hash',$batchTokenHash)->first();
+        $alreadyProcessedRows = [];
+        if ($priorBatch) {
+            $alreadyProcessedRows = DB::table('school_import_rows')
+                ->where('batch_id',$priorBatch->id)
+                ->whereIn('action',['imported_unclaimed','updated_selected_fields','skipped_duplicate'])
+                ->pluck('row_number')
+                ->mapWithKeys(fn ($number) => [(string) $number => true])
+                ->all();
+        }
+        $rows = $service->prepare($file,[],[],[],[],[],$alreadyProcessedRows);
         $summary = $service->summarise($rows,$service->schoolTypes());
         $summary['file_name']=$file->getClientOriginalName();
-        $summary['preview_token']=hash('sha256',$request->user()->id.'|'.$hash.'|findursch-discovery-v1');
+        $summary['preview_token']=$previewToken;
         return response()->json(['data'=>$summary]);
     }
 
@@ -61,20 +73,47 @@ class AdminSchoolImportController extends Controller
 
         $tokenHash=hash('sha256',$token);
         $prior=DB::table('school_import_batches')->where('token_hash',$tokenHash)->first();
-        if($prior) return $this->priorResult($prior);
+        if($prior && $prior->status === 'completed') return $this->priorResult($prior);
+
+        $alreadyProcessedRows = [];
+        if ($prior) {
+            $alreadyProcessedRows = DB::table('school_import_rows')
+                ->where('batch_id',$prior->id)
+                ->whereIn('action',['imported_unclaimed','updated_selected_fields','skipped_duplicate'])
+                ->pluck('row_number')
+                ->mapWithKeys(fn ($number) => [(string) $number => true])
+                ->all();
+        }
+        $service=app(SchoolDiscoveryImportService::class);
+        $rows=$service->prepare($file,$maps['duplicate_decisions'],$maps['location_decisions'],$maps['duplicate_signatures'],$maps['location_signatures'],$maps['update_field_decisions'],$alreadyProcessedRows);
+        $summary=$service->summarise($rows,$service->schoolTypes());
+        $processable=array_filter($rows,fn($r)=>!($r['already_processed']??false)&&($r['skipped']||($r['ready']&&($r['duplicate_candidates']===[]||$r['duplicate_decision']==='create_separately'||str_starts_with($r['duplicate_decision'],'update_existing:')))));
+        if($processable===[]) {
+            if ($prior) return $this->priorResult($prior);
+            return response()->json(['message'=>'No rows are ready. Resolve School Name, District, location and duplicate decisions. Nothing was saved.','data'=>$summary],422);
+        }
 
         try {
-            $result=DB::transaction(function() use($rows,$request,$tokenHash,$file,$hash) {
-                $batch=DB::table('school_import_batches')->insertGetId([
-                    'token_hash'=>$tokenHash,'file_name'=>Str::limit($file->getClientOriginalName(),255,''),
-                    'file_sha256'=>$hash,'created_by'=>$request->user()->id,'source_row_count'=>count($rows),
-                    'imported_rows'=>0,'updated_rows'=>0,'skipped_rows'=>0,'unresolved_rows'=>0,'status'=>'processing',
-                    'created_at'=>now(),'updated_at'=>now(),
-                ]);
+            $result=DB::transaction(function() use($rows,$request,$tokenHash,$file,$hash,$prior) {
+                if ($prior) {
+                    DB::table('school_import_batches')->where('id',$prior->id)->lockForUpdate()->first();
+                    $batch=(int)$prior->id;
+                    DB::table('school_import_batches')->where('id',$batch)->update(['status'=>'processing','updated_at'=>now()]);
+                } else {
+                    $batch=DB::table('school_import_batches')->insertGetId([
+                        'token_hash'=>$tokenHash,'file_name'=>Str::limit($file->getClientOriginalName(),255,''),
+                        'file_sha256'=>$hash,'created_by'=>$request->user()->id,'source_row_count'=>count($rows),
+                        'imported_rows'=>0,'updated_rows'=>0,'skipped_rows'=>0,'unresolved_rows'=>0,'status'=>'processing',
+                        'created_at'=>now(),'updated_at'=>now(),
+                    ]);
+                }
                 $counts=['imported'=>0,'updated'=>0,'skipped'=>0,'unresolved'=>0];
                 $audit=[];
                 foreach(array_chunk($rows,200) as $chunk) {
                     foreach($chunk as $r) {
+                        if ($r['already_processed'] ?? false) {
+                            continue;
+                        }
                         $schoolId=null; $action='needs_review'; $updated=[];
                         if($r['skipped']) {$action='skipped_duplicate';$counts['skipped']++;}
                         elseif($r['ready']&&str_starts_with($r['duplicate_decision'],'update_existing:')) {
@@ -96,6 +135,7 @@ class AdminSchoolImportController extends Controller
                         $l=$r['location'];
                         $audit[]=[
                             'batch_id'=>$batch,'row_number'=>$r['row_number'],'school_id'=>$schoolId,'action'=>$action,
+                            'file_sha256'=>$hash,
                             'source_values'=>json_encode($r['source_values'],JSON_UNESCAPED_UNICODE),
                             'corrected_values'=>json_encode(['name'=>$r['school_name'],'district_id'=>$r['data']['district_id'],'county_id'=>$r['data']['county_id'],'sub_county_id'=>$r['data']['sub_county_id'],'parish_id'=>$r['data']['parish_id'],'type_id'=>$r['data']['type_id'],'owner_id'=>null,'address'=>$r['data']['address']],JSON_UNESCAPED_UNICODE),
                             'location_resolution'=>json_encode(['source'=>['district'=>$r['district'],'county'=>$r['county'],'subcounty'=>$r['subcounty'],'parish'=>$r['parish']],'official'=>['district'=>$l['district_name'],'county'=>$l['county_name'],'subcounty'=>$l['subcounty_name'],'parish'=>$l['parish_name']],'completeness'=>$l['completeness'],'resolution'=>$l['resolution'],'decision'=>$l['decision']],JSON_UNESCAPED_UNICODE),
@@ -106,13 +146,25 @@ class AdminSchoolImportController extends Controller
                             'created_at'=>now(),'updated_at'=>now(),
                         ];
                     }
-                    if($audit!==[]){DB::table('school_import_rows')->insert($audit);$audit=[];}
+                    if($audit!==[]){
+                        DB::table('school_import_rows')->upsert(
+                            $audit,
+                            ['batch_id','row_number'],
+                            ['school_id','action','file_sha256','source_values','corrected_values','location_resolution','duplicate_matches','validation_errors','updated_fields','duplicate_decision','location_decision','updated_at']
+                        );
+                        $audit=[];
+                    }
                 }
+                $importedTotal=DB::table('school_import_rows')->where('batch_id',$batch)->where('action','imported_unclaimed')->count();
+                $updatedTotal=DB::table('school_import_rows')->where('batch_id',$batch)->where('action','updated_selected_fields')->count();
+                $skippedTotal=DB::table('school_import_rows')->where('batch_id',$batch)->where('action','skipped_duplicate')->count();
+                $unresolvedTotal=DB::table('school_import_rows')->where('batch_id',$batch)
+                    ->whereNotIn('action',['imported_unclaimed','updated_selected_fields','skipped_duplicate'])->count();
                 DB::table('school_import_batches')->where('id',$batch)->update([
-                    'imported_rows'=>$counts['imported'],'updated_rows'=>$counts['updated'],'skipped_rows'=>$counts['skipped'],
-                    'unresolved_rows'=>$counts['unresolved'],'status'=>'completed','updated_at'=>now(),
+                    'imported_rows'=>$importedTotal,'updated_rows'=>$updatedTotal,'skipped_rows'=>$skippedTotal,
+                    'unresolved_rows'=>$unresolvedTotal,'status'=>$unresolvedTotal>0?'partial':'completed','updated_at'=>now(),
                 ]);
-                return ['imported_rows'=>$counts['imported'],'updated_rows'=>$counts['updated'],'skipped_rows'=>$counts['skipped'],'unresolved_rows'=>$counts['unresolved'],'file_name'=>$file->getClientOriginalName()];
+                return ['imported_rows'=>$importedTotal,'updated_rows'=>$updatedTotal,'skipped_rows'=>$skippedTotal,'unresolved_rows'=>$unresolvedTotal,'file_name'=>$file->getClientOriginalName()];
             });
         } catch(QueryException $e) {
             $prior=DB::table('school_import_batches')->where('token_hash',$tokenHash)->first();
