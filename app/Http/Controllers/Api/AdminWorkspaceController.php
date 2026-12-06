@@ -13,6 +13,7 @@ use App\Models\SchoolPost;
 use App\Models\SubCounty;
 use App\Models\User;
 use App\Services\SchoolOwnerAccountService;
+use App\Services\SchoolIdentityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
