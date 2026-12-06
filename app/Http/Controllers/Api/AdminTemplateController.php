@@ -256,6 +256,8 @@ class AdminTemplateController extends Controller
             'site_name', 'site_description', 'site_footer_logo',
             'contact_address', 'support_phone', 'support_email', 'support_whatsapp',
             'facebook_url', 'twitter_url', 'instagram_url', 'youtube_url',
+            'site_topbar_enabled', 'site_navigation_enabled', 'site_account_actions_enabled',
+            'site_header_cta_label', 'site_navigation',
             'site_footer_enabled', 'site_footer_explore_enabled', 'site_footer_resources_enabled',
             'site_footer_support_enabled', 'site_footer_social_enabled', 'site_footer_copyright_text',
             'primary_color', 'accent_color',
@@ -267,6 +269,23 @@ class AdminTemplateController extends Controller
         $accentColor = $values['accent_color'] ?? $defaults['accent_color'];
         $primaryColor = is_string($primaryColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $primaryColor) ? $primaryColor : '#0c5a49';
         $accentColor = is_string($accentColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $accentColor) ? $accentColor : '#f0b030';
+
+        $navigationFallback = [
+            ['label' => 'Home', 'path' => '/'],
+            ['label' => 'Schools', 'path' => '/schools'],
+            ['label' => 'Scholarships', 'path' => '/scholarships'],
+            ['label' => 'News', 'path' => '/news'],
+            ['label' => 'Jobs', 'path' => '/jobs'],
+            ['label' => 'Events', 'path' => '/events'],
+        ];
+        $savedNavigation = json_decode((string) ($values['site_navigation'] ?? '[]'), true);
+        $savedNavigation = is_array($savedNavigation) ? collect($savedNavigation) : collect();
+        $navigation = collect($navigationFallback)
+            ->filter(function (array $item) use ($savedNavigation) {
+                $saved = $savedNavigation->firstWhere('href', $item['path']);
+                return ! is_array($saved) || ($saved['enabled'] ?? true);
+            })
+            ->values();
 
         $schoolTypes = \App\Models\SchoolType::query()
             ->where('is_active', true)
@@ -314,6 +333,14 @@ class AdminTemplateController extends Controller
             'popular_districts' => $popularDistricts,
         ];
 
+        $header = [
+            'topbar_enabled' => filter_var($values['site_topbar_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'navigation_enabled' => filter_var($values['site_navigation_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'account_actions_enabled' => filter_var($values['site_account_actions_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'cta_label' => $values['site_header_cta_label'] ?? ($defaults['site_header_cta_label'] ?? 'List your school'),
+            'navigation' => $navigation,
+        ];
+
         return response()->json([
             'data' => [
                 'dashboard_logo' => $values['dashboard_logo'] ?? $defaults['dashboard_logo'],
@@ -321,9 +348,10 @@ class AdminTemplateController extends Controller
                 'dashboard_mark' => $values['dashboard_mark'] ?? $defaults['dashboard_mark'],
                 'dashboard_favicon' => $values['dashboard_favicon'] ?? $defaults['dashboard_favicon'],
                 'site_logo' => $values['site_logo'] ?? $defaults['site_logo'],
-                'site_horizontal_logo' => $values['site_horizontal_logo'] ?? $defaults['site_horizontal_logo'],
+                'site_horizontal_logo' => $values['site_horizontal_logo'] ?? '',
                 'site_homepage_logo' => $values['site_homepage_logo'] ?? '',
                 'site_mobile_logo' => $values['site_mobile_logo'] ?? '',
+                'header' => $header,
                 'footer' => $footer,
             ],
         ])->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
