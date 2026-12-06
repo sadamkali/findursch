@@ -353,7 +353,7 @@ class AdminSchoolImportController extends Controller
                 $value = mb_strtolower(trim((string) $value));
                 $value = str_replace('&', ' and ', $value);
                 $value = preg_replace('/[^a-z0-9]+/i', ' ', $value) ?? '';
-                return trim(preg_replace('/\\s+/', ' ', $value) ?? '');
+                return trim(preg_replace('/\s+/', ' ', $value) ?? '');
             };
 
             $boardingInput = $normaliseChoice($values['boarding_type'] ?? 'day');
