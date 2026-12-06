@@ -65,12 +65,6 @@ class AdminSchoolImportController extends Controller
         $maps=[];
         foreach(['duplicate_decisions','location_decisions','duplicate_signatures','location_signatures','update_field_decisions'] as $field) $maps[$field]=$this->decodeMap($request->input($field),$field);
 
-        $service=app(SchoolDiscoveryImportService::class);
-        $rows=$service->prepare($file,$maps['duplicate_decisions'],$maps['location_decisions'],$maps['duplicate_signatures'],$maps['location_signatures'],$maps['update_field_decisions']);
-        $summary=$service->summarise($rows,$service->schoolTypes());
-        $processable=array_filter($rows,fn($r)=>$r['skipped']||($r['ready']&&($r['duplicate_candidates']===[]||$r['duplicate_decision']==='create_separately'||str_starts_with($r['duplicate_decision'],'update_existing:'))));
-        if($processable===[]) return response()->json(['message'=>'No rows are ready. Resolve School Name, District, location and duplicate decisions. Nothing was saved.','data'=>$summary],422);
-
         $tokenHash=hash('sha256',$token);
         $prior=DB::table('school_import_batches')->where('token_hash',$tokenHash)->first();
         if($prior && $prior->status === 'completed') return $this->priorResult($prior);
