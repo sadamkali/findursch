@@ -89,6 +89,15 @@ Route::middleware(['auth:sanctum'])
             ->whereIn('resource', ['schools', 'verification', 'owners', 'parents', 'enquiries', 'reviews', 'articles', 'article-categories', 'events', 'scholarships', 'school-news', 'jobs', 'advertisements', 'settings', 'plans', 'subscriptions', 'payments', 'activity', 'contacts', 'locations']);
         Route::post('/articles', [AdminWorkspaceController::class, 'storeArticle']);
         Route::post('/jobs', [AdminWorkspaceController::class, 'storeJob']);
+
+        Route::post('/schools/duplicates/check', [AdminSchoolIdentityController::class, 'checkDuplicates'])->middleware('throttle:30,1');
+        Route::get('/schools/duplicates', [AdminSchoolIdentityController::class, 'duplicateGroups']);
+        Route::get('/schools/archived', [AdminSchoolIdentityController::class, 'archived']);
+        Route::get('/schools/{id}/identity-events', [AdminSchoolIdentityController::class, 'events'])->whereNumber('id');
+        Route::delete('/schools/{id}', [AdminSchoolIdentityController::class, 'destroy'])->whereNumber('id');
+        Route::post('/schools/{id}/restore', [AdminSchoolIdentityController::class, 'restore'])->whereNumber('id');
+        Route::post('/schools/{id}/merge', [AdminSchoolIdentityController::class, 'merge'])->whereNumber('id');
+
         Route::post('/owners/{id}/password', [AdminWorkspaceController::class, 'setOwnerPassword'])->whereNumber('id');
         Route::post('/owners/{id}/invitation', [AdminWorkspaceController::class, 'resendOwnerInvitation'])->whereNumber('id');
         Route::post('/advertisements', [AdminWorkspaceController::class, 'storeAdvertisement']);

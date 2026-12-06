@@ -18,7 +18,18 @@ use Spatie\Sluggable\SlugOptions;
 
 class School extends Model implements HasMedia
 {
-    use HasSlug, InteractsWithMedia, Searchable, LogsActivity;
+    use HasSlug, InteractsWithMedia, Searchable, LogsActivity, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saving(function (School $school): void {
+            $school->normalized_name = app(SchoolIdentityService::class)->normalizeName($school->name);
+        });
+
+        static::forceDeleting(function (School $school): void {
+            throw new LogicException('School records cannot be physically deleted. Archive or merge the school instead.');
+        });
+    }
 
     protected $fillable = [
         'owner_id', 'type_id', 'district_id', 'county_id', 'sub_county_id', 'parish_id', 'custom_fields',
@@ -68,6 +79,16 @@ class School extends Model implements HasMedia
     public function getRouteKeyName(): string
     {
         return 'slug';
+    }
+
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'merged_into_id')->withTrashed();
+    }
+
+    public function mergedSources(): HasMany
+    {
+        return $this->hasMany(self::class, 'merged_into_id');
     }
 
     public function type(): BelongsTo
