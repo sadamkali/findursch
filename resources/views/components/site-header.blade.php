@@ -37,7 +37,7 @@
     $currentPath = '/'.trim(request()->path(), '/');
     $primaryNavigation = collect($navigationFallback)
         ->filter(function (array $item) use ($savedNavigation) {
-            $saved = $savedNavigation->firstWhere('href', $item['path']);
+            $saved = $savedNavigation->firstWhere('href', $item['url']);
             return ! is_array($saved) || ($saved['enabled'] ?? true);
         })
         ->map(function (array $item) use ($currentPath) {

@@ -271,20 +271,21 @@ class AdminTemplateController extends Controller
         $accentColor = is_string($accentColor) && preg_match('/^#[0-9a-fA-F]{6}$/', $accentColor) ? $accentColor : '#f0b030';
 
         $navigationFallback = [
-            ['label' => 'Home', 'path' => '/'],
-            ['label' => 'Schools', 'path' => '/schools'],
-            ['label' => 'Scholarships', 'path' => '/scholarships'],
-            ['label' => 'News', 'path' => '/news'],
-            ['label' => 'Jobs', 'path' => '/jobs'],
-            ['label' => 'Events', 'path' => '/events'],
+            ['label' => 'Home', 'path' => '/', 'href' => route('home')],
+            ['label' => 'Schools', 'path' => '/schools', 'href' => route('schools.index')],
+            ['label' => 'Scholarships', 'path' => '/scholarships', 'href' => route('scholarships.index')],
+            ['label' => 'News', 'path' => '/news', 'href' => route('news.index')],
+            ['label' => 'Jobs', 'path' => '/jobs', 'href' => route('jobs.index')],
+            ['label' => 'Events', 'path' => '/events', 'href' => route('events.index')],
         ];
         $savedNavigation = json_decode((string) ($values['site_navigation'] ?? '[]'), true);
         $savedNavigation = is_array($savedNavigation) ? collect($savedNavigation) : collect();
         $navigation = collect($navigationFallback)
             ->filter(function (array $item) use ($savedNavigation) {
-                $saved = $savedNavigation->firstWhere('href', $item['path']);
+                $saved = $savedNavigation->firstWhere('href', $item['href']);
                 return ! is_array($saved) || ($saved['enabled'] ?? true);
             })
+            ->map(fn (array $item) => ['label' => $item['label'], 'path' => $item['path']])
             ->values();
 
         $schoolTypes = \App\Models\SchoolType::query()
