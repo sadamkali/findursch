@@ -37,11 +37,23 @@ class AdminSchoolImportController extends Controller
     {
         $this->authorizeImport($request);
         $file = $this->validatedFile($request);
-        $rows = $this->prepareRows($file);
+        $rawDecisions = (string) $request->input('duplicate_decisions', '{}');
+        $duplicateDecisions = json_decode($rawDecisions, true);
+        if (! is_array($duplicateDecisions)) {
+            return response()->json(['message' => 'Duplicate decisions are invalid. Recheck the import file.'], 422);
+        }
+        $rows = $this->prepareRows($file, $duplicateDecisions);
         $summary = $this->summarise($rows);
 
         if ($summary['total_rows'] === 0) {
             return response()->json(['message' => 'No school records were found below the column headings.'], 422);
+        }
+
+        if ($summary['unresolved_duplicate_rows'] > 0) {
+            return response()->json([
+                'message' => 'Review every possible duplicate and choose whether to skip it or create a separate school.',
+                'data' => $summary,
+            ], 422);
         }
 
         if ($summary['error_rows'] > 0) {
@@ -53,10 +65,16 @@ class AdminSchoolImportController extends Controller
 
         $result = DB::transaction(function () use ($rows): array {
             $count = 0;
+            $skippedCount = 0;
             $invitationOwners = [];
             $ownerAccounts = app(SchoolOwnerAccountService::class);
 
             foreach ($rows as $row) {
+                if ($row['skipped']) {
+                    $skippedCount++;
+                    continue;
+                }
+
                 if (! $row['ready']) {
                     continue;
                 }
@@ -78,7 +96,7 @@ class AdminSchoolImportController extends Controller
                 $count++;
             }
 
-            return ['count' => $count, 'invitation_owners' => array_values($invitationOwners)];
+            return ['count' => $count, 'skipped_count' => $skippedCount, 'invitation_owners' => array_values($invitationOwners)];
         });
 
         $sentInvitations = 0;
@@ -98,9 +116,10 @@ class AdminSchoolImportController extends Controller
         }
 
         return response()->json([
-            'message' => $result['count'].' school record'.($result['count'] === 1 ? '' : 's').' imported successfully. Each school has an assigned owner account and is awaiting review.',
+            'message' => $result['count'].' school record'.($result['count'] === 1 ? '' : 's').' imported successfully; '.$result['skipped_count'].' duplicate row(s) skipped. Imported schools are awaiting review.',
             'data' => [
                 'imported_rows' => $result['count'],
+                'skipped_rows' => $result['skipped_count'],
                 'owner_invitations_sent' => $sentInvitations,
                 'owner_invitations_failed' => $failedInvitations,
                 'file_name' => $file->getClientOriginalName(),
@@ -135,7 +154,7 @@ class AdminSchoolImportController extends Controller
      *
      * @return array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, owner:array<string,mixed>, errors:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
      */
-    private function prepareRows(UploadedFile $file): array
+    private function prepareRows(UploadedFile $file, array $duplicateDecisions = []): array
     {
         try {
             $extension = strtolower($file->getClientOriginalExtension());
@@ -453,16 +472,39 @@ class AdminSchoolImportController extends Controller
                 $curriculumIds[] = (int) $curriculum->id;
             }
 
+            $duplicateCandidates = [];
             if ($district && $name !== '') {
-                $duplicateKey = mb_strtolower($name).'|'.$district->id;
-                if (isset($seenInFile[$duplicateKey]) || School::query()
-                    ->where('district_id', $district->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
-                    ->exists()) {
-                    $errors[] = 'A school with this name already exists in the selected district.';
+                $identities = app(SchoolIdentityService::class);
+                $duplicateCandidates = $identities->findMatches([
+                    'name' => $name,
+                    'district_id' => $district->id,
+                    'sub_county_id' => $subCounty?->id,
+                    'registration_number' => $data['registration_number'] ?? null,
+                    'phone' => $data['phone'] ?? null,
+                ]);
+
+                $duplicateKey = $identities->normalizeName($name).'|'.$district->id;
+                if (isset($seenInFile[$duplicateKey])) {
+                    $duplicateCandidates[] = [
+                        'id' => null,
+                        'name' => $seenInFile[$duplicateKey]['school_name'],
+                        'match_score' => 100,
+                        'confidence' => 'high',
+                        'source' => 'same_import_file',
+                        'row_number' => $seenInFile[$duplicateKey]['row_number'],
+                        'reasons' => ['Same normalized name and district as an earlier row in this file'],
+                    ];
                 }
-                $seenInFile[$duplicateKey] = true;
+                $seenInFile[$duplicateKey] = [
+                    'row_number' => $rowNumber,
+                    'school_name' => $name,
+                ];
             }
+
+            $decision = (string) ($duplicateDecisions[(string) $rowNumber] ?? '');
+            $decision = in_array($decision, ['skip', 'create_separately'], true) ? $decision : '';
+            $skipped = $decision === 'skip';
+            $unresolvedDuplicate = $duplicateCandidates !== [] && $decision === '';
 
             $prepared[] = [
                 'row_number' => $rowNumber,
@@ -474,7 +516,11 @@ class AdminSchoolImportController extends Controller
                 'school_type' => $typeName,
                 'owner' => $ownerDetails,
                 'errors' => array_values(array_unique($errors)),
-                'ready' => $errors === [],
+                'duplicate_candidates' => $duplicateCandidates,
+                'duplicate_decision' => $decision,
+                'duplicate_unresolved' => $unresolvedDuplicate,
+                'skipped' => $skipped,
+                'ready' => $errors === [] && ! $unresolvedDuplicate && ! $skipped,
                 'data' => $data,
                 'curriculum_ids' => array_values(array_unique($curriculumIds)),
             ];
@@ -496,12 +542,18 @@ class AdminSchoolImportController extends Controller
     private function summarise(array $rows): array
     {
         $ready = count(array_filter($rows, fn ($row) => $row['ready']));
-        $errors = count($rows) - $ready;
+        $errors = count(array_filter($rows, fn ($row) => $row['errors'] !== []));
+        $duplicates = count(array_filter($rows, fn ($row) => $row['duplicate_candidates'] !== []));
+        $unresolved = count(array_filter($rows, fn ($row) => $row['duplicate_unresolved']));
+        $skipped = count(array_filter($rows, fn ($row) => $row['skipped']));
 
         return [
             'total_rows' => count($rows),
             'ready_rows' => $ready,
             'error_rows' => $errors,
+            'duplicate_rows' => $duplicates,
+            'unresolved_duplicate_rows' => $unresolved,
+            'skipped_rows' => $skipped,
             'rows' => array_map(fn ($row) => [
                 'row_number' => $row['row_number'],
                 'school_name' => $row['school_name'],
@@ -516,9 +568,11 @@ class AdminSchoolImportController extends Controller
                     ? 'Link existing account'
                     : 'Create account and send invitation',
                 'errors' => $row['errors'],
+                'duplicate_candidates' => $row['duplicate_candidates'],
+                'duplicate_decision' => $row['duplicate_decision'],
+                'skipped' => $row['skipped'],
                 'ready' => $row['ready'],
-            ], array_slice($rows, 0, 40)),
-            'more_rows' => max(0, count($rows) - 40),
+            ], $rows),
         ];
     }
-}
+}}
