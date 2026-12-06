@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\\School;
-use Illuminate\Support\\Str;
+use App\Models\School;
+use Illuminate\Support\Str;
 
 class SchoolIdentityService
 {
@@ -13,7 +13,7 @@ class SchoolIdentityService
         $value = str_replace(['&', '+'], ' and ', $value);
         $value = preg_replace('/[^a-z0-9]+/i', ' ', $value) ?? '';
 
-        return trim(preg_replace('/\\s+/', ' ', $value) ?? '');
+        return trim(preg_replace('/\s+/', ' ', $value) ?? '');
     }
 
     public function normalizeRegistration(?string $value): string
@@ -23,7 +23,7 @@ class SchoolIdentityService
 
     public function normalizePhone(?string $value): string
     {
-        $digits = preg_replace('/\\D+/', '', (string) $value) ?? '';
+        $digits = preg_replace('/\D+/', '', (string) $value) ?? '';
         if (str_starts_with($digits, '256') && strlen($digits) >= 11) {
             $digits = '0'.substr($digits, 3);
         }

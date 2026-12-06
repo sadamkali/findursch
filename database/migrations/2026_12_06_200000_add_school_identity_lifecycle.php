@@ -1,10 +1,10 @@
 <?php
 
-use Illuminate\Database\\Migrations\\Migration;
-use Illuminate\Database\\Schema\\Blueprint;
-use Illuminate\Support\\Facades\\DB;
-use Illuminate\Support\\Facades\\Schema;
-use Illuminate\Support\\Str;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -29,7 +29,7 @@ return new class extends Migration
                 $name=Str::ascii(mb_strtolower(trim((string)$school->name)));
                 $name=str_replace(['&','+'],' and ',$name);
                 $name=preg_replace('/[^a-z0-9]+/i',' ',$name)??'';
-                $name=trim(preg_replace('/\\s+/',' ',$name)??'');
+                $name=trim(preg_replace('/\s+/',' ',$name)??'');
                 DB::table('schools')->where('id',$school->id)->update(['normalized_name'=>$name]);
             }
         });
