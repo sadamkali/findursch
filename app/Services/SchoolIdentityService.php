@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\School;
-use Illuminate\\Support\\Str;
+use App\Models\\School;
+use Illuminate\Support\\Str;
 
 class SchoolIdentityService
 {

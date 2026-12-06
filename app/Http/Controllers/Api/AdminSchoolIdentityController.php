@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\\Controllers\\Api;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\School;
-use App\\Services\\SchoolIdentityLifecycleService;
-use App\\Services\\SchoolIdentityService;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
+use App\Http\\Controllers\\Controller;
+use App\Models\\School;
+use App\Services\\SchoolIdentityLifecycleService;
+use App\Services\\SchoolIdentityService;
+use Illuminate\Http\\JsonResponse;
+use Illuminate\Http\\Request;
+use Illuminate\Support\\Facades\\DB;
 
 class AdminSchoolIdentityController extends Controller
 {

@@ -1,10 +1,11 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\School;
-use Illuminate\\Support\\Facades\\DB;\nuse Illuminate\\Support\\Facades\\Schema;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\\School;
+use Illuminate\Support\\Facades\\DB;
+use Illuminate\Support\\Facades\\Schema;
+use Illuminate\Validation\\ValidationException;
 
 class SchoolIdentityLifecycleService
 {
