@@ -21,7 +21,8 @@ class SchoolDiscoveryImportService
         array $duplicateSignatures = [],
         array $locationSignatures = [],
         array $updateFieldDecisions = [],
-        array $alreadyProcessedRows = []
+        array $alreadyProcessedRows = [],
+        array $locationOverrides = []
     ): array {
         $rawRows = $this->readRows($file);
         $header = $this->findHeader($rawRows);
@@ -48,8 +49,17 @@ class SchoolDiscoveryImportService
             $warnings = [];
             if ($name === '') $errors[] = 'School Name is required.';
 
+            $locationInput = $values;
+            $override = $locationOverrides[(string) $rowNumber] ?? [];
+            if (is_array($override)) {
+                foreach (['district', 'county', 'subcounty', 'parish'] as $locationField) {
+                    if (array_key_exists($locationField, $override) && is_scalar($override[$locationField])) {
+                        $locationInput[$locationField] = trim((string) $override[$locationField]);
+                    }
+                }
+            }
             $location = $this->resolveLocation(
-                $values,
+                $locationInput,
                 (string) ($locationDecisions[(string) $rowNumber] ?? ''),
                 (string) ($locationSignatures[(string) $rowNumber] ?? ''),
                 $refs
@@ -156,6 +166,12 @@ class SchoolDiscoveryImportService
                 'row_number' => $rowNumber, 'school_name' => $name,
                 'district' => $values['district'] ?? '', 'county' => $values['county'] ?? '',
                 'subcounty' => $values['subcounty'] ?? '', 'parish' => $values['parish'] ?? '',
+                'location_input' => [
+                    'district' => $locationInput['district'] ?? '',
+                    'county' => $locationInput['county'] ?? '',
+                    'subcounty' => $locationInput['subcounty'] ?? '',
+                    'parish' => $locationInput['parish'] ?? '',
+                ],
                 'school_type' => $typeName, 'owner_name' => $ownerName,
                 'owner_email' => $ownerEmail, 'owner_phone' => $ownerPhone,
                 'owner_account_action' => 'Unclaimed · no account or invitation will be created',
@@ -300,7 +316,26 @@ class SchoolDiscoveryImportService
                 $l = $r['location'];
                 return [
                     'row_number' => $r['row_number'], 'school_name' => $r['school_name'],
+                    'district_id' => $r['data']['district_id'],
                     'district' => $r['district'], 'district_official' => $l['district_name'],
+                    'location_input' => $r['location_input'],
+                    'update_values' => array_filter([
+                        'type_id' => $r['data']['type_id'],
+                        'county_id' => $r['data']['county_id'],
+                        'sub_county_id' => $r['data']['sub_county_id'],
+                        'parish_id' => $r['data']['parish_id'],
+                        'registration_number' => $r['data']['registration_number'],
+                        'address' => $r['data']['address'],
+                        'phone' => $r['data']['phone'],
+                        'email' => $r['data']['email'],
+                        'website' => $r['data']['website'],
+                        'whatsapp' => $r['data']['whatsapp'],
+                        'tagline' => $r['data']['tagline'],
+                        'description' => $r['data']['description'],
+                        'founded_year' => $r['data']['founded_year'],
+                        'town' => $r['data']['town'],
+                        'student_count_approx' => $r['data']['student_count_approx'],
+                    ], fn ($value) => $value !== null && $value !== ''),
                     'county' => $r['county'], 'county_official' => $l['county_name'],
                     'subcounty' => $r['subcounty'], 'subcounty_official' => $l['subcounty_name'],
                     'parish' => $r['parish'], 'parish_official' => $l['parish_name'],

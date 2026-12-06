@@ -23,6 +23,7 @@ class AdminSchoolImportController extends Controller
         $hash = hash_file('sha256', $file->getRealPath());
         if (! is_string($hash)) return response()->json(['message'=>'Could not fingerprint the uploaded workbook.'],422);
 
+        $locationOverrides = $this->decodeMap($request->input('location_overrides'), 'Location overrides');
         $service = app(SchoolDiscoveryImportService::class);
         $previewToken = hash('sha256',$request->user()->id.'|'.$hash.'|findursch-discovery-v1');
         $batchTokenHash = hash('sha256',$previewToken);
@@ -36,7 +37,7 @@ class AdminSchoolImportController extends Controller
                 ->mapWithKeys(fn ($number) => [(string) $number => true])
                 ->all();
         }
-        $rows = $service->prepare($file,[],[],[],[],[],$alreadyProcessedRows);
+        $rows = $service->prepare($file,[],[],[],[],[],$alreadyProcessedRows,$locationOverrides);
         $summary = $service->summarise($rows,$service->schoolTypes());
         $summary['file_name']=$file->getClientOriginalName();
         $summary['preview_token']=$previewToken;
@@ -52,6 +53,7 @@ class AdminSchoolImportController extends Controller
             'duplicate_decisions'=>['nullable','string'],'location_decisions'=>['nullable','string'],
             'duplicate_signatures'=>['nullable','string'],'location_signatures'=>['nullable','string'],
             'update_field_decisions'=>['nullable','string'],
+            'location_overrides'=>['nullable','string'],
         ]);
         if($valid->fails()) return response()->json(['message'=>'Check the file again before importing. The preview confirmation is missing or invalid.'],422);
 
@@ -63,7 +65,7 @@ class AdminSchoolImportController extends Controller
         if(!$this->schemaReady()) return response()->json(['message'=>'The discovery-import migration has not been applied. Nothing was imported. Reconcile existing migration history before applying it.'],503);
 
         $maps=[];
-        foreach(['duplicate_decisions','location_decisions','duplicate_signatures','location_signatures','update_field_decisions'] as $field) $maps[$field]=$this->decodeMap($request->input($field),$field);
+        foreach(['duplicate_decisions','location_decisions','duplicate_signatures','location_signatures','update_field_decisions','location_overrides'] as $field) $maps[$field]=$this->decodeMap($request->input($field),$field);
 
         $tokenHash=hash('sha256',$token);
         $prior=DB::table('school_import_batches')->where('token_hash',$tokenHash)->first();
@@ -79,7 +81,7 @@ class AdminSchoolImportController extends Controller
                 ->all();
         }
         $service=app(SchoolDiscoveryImportService::class);
-        $rows=$service->prepare($file,$maps['duplicate_decisions'],$maps['location_decisions'],$maps['duplicate_signatures'],$maps['location_signatures'],$maps['update_field_decisions'],$alreadyProcessedRows);
+        $rows=$service->prepare($file,$maps['duplicate_decisions'],$maps['location_decisions'],$maps['duplicate_signatures'],$maps['location_signatures'],$maps['update_field_decisions'],$alreadyProcessedRows,$maps['location_overrides']);
         $summary=$service->summarise($rows,$service->schoolTypes());
         $processable=array_filter($rows,fn($r)=>!($r['already_processed']??false)&&($r['skipped']||($r['ready']&&($r['duplicate_candidates']===[]||$r['duplicate_decision']==='create_separately'||str_starts_with($r['duplicate_decision'],'update_existing:')))));
         if($processable===[]) {
@@ -132,7 +134,9 @@ class AdminSchoolImportController extends Controller
                             'file_sha256'=>$hash,
                             'source_values'=>json_encode($r['source_values'],JSON_UNESCAPED_UNICODE),
                             'corrected_values'=>json_encode(['name'=>$r['school_name'],'district_id'=>$r['data']['district_id'],'county_id'=>$r['data']['county_id'],'sub_county_id'=>$r['data']['sub_county_id'],'parish_id'=>$r['data']['parish_id'],'type_id'=>$r['data']['type_id'],'owner_id'=>null,'address'=>$r['data']['address']],JSON_UNESCAPED_UNICODE),
-                            'location_resolution'=>json_encode(['source'=>['district'=>$r['district'],'county'=>$r['county'],'subcounty'=>$r['subcounty'],'parish'=>$r['parish']],'official'=>['district'=>$l['district_name'],'county'=>$l['county_name'],'subcounty'=>$l['subcounty_name'],'parish'=>$l['parish_name']],'completeness'=>$l['completeness'],'resolution'=>$l['resolution'],'decision'=>$l['decision']],JSON_UNESCAPED_UNICODE),
+                            'location_resolution'=>json_encode(['source'=>['district'=>$r['district'],'county'=>$r['county'],'subcounty'=>$r['subcounty'],'parish'=>$r['parish']],
+                            'administrator_input'=>$r['location_input'],
+                            'official'=>['district'=>$l['district_name'],'county'=>$l['county_name'],'subcounty'=>$l['subcounty_name'],'parish'=>$l['parish_name']],'completeness'=>$l['completeness'],'resolution'=>$l['resolution'],'decision'=>$l['decision']],JSON_UNESCAPED_UNICODE),
                             'duplicate_matches'=>json_encode($r['duplicate_candidates'],JSON_UNESCAPED_UNICODE),
                             'validation_errors'=>json_encode(['errors'=>$r['errors'],'warnings'=>$r['warnings']],JSON_UNESCAPED_UNICODE),
                             'updated_fields'=>json_encode($updated,JSON_UNESCAPED_UNICODE),
