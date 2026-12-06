@@ -1,15 +1,7 @@
 @php
     $homeBrandSettings = \App\Models\Setting::query()
-        ->whereIn('key', [
-            'site_homepage_logo', 'site_horizontal_logo',
-            'homepage_slides', 'homepage_hero_image_url',
-        ])
+        ->whereIn('key', ['homepage_slides', 'homepage_hero_image_url'])
         ->pluck('value', 'key');
-    $homeHeaderLogoUrl = filled($homeBrandSettings['site_homepage_logo'] ?? null)
-        ? $homeBrandSettings['site_homepage_logo']
-        : (filled($homeBrandSettings['site_horizontal_logo'] ?? null)
-            ? $homeBrandSettings['site_horizontal_logo']
-            : 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png');
 
     // Use the carousel images that are already stored remotely; do not copy them into the build.
     $homepageSlideSettings = json_decode((string) ($homeBrandSettings['homepage_slides'] ?? ''), true);
@@ -38,96 +30,9 @@
         }
     }
 
-    $dashboardIdentity = session('dashboard_identity');
-    $dashboardRole = is_array($dashboardIdentity) ? ($dashboardIdentity['role'] ?? null) : null;
-    $homeWorkspaceUrl = null;
-
-    if ($dashboardRole === 'admin') {
-        $homeWorkspaceUrl = route('auth.dashboard-login', ['returnTo' => '/admin']);
-    } elseif ($dashboardRole === 'school_owner') {
-        $homeWorkspaceUrl = route('auth.dashboard-login', ['returnTo' => '/owner']);
-    }
-
-    $homeAccountUrl = auth()->check()
-        ? route('user.home')
-        : ($homeWorkspaceUrl ?: route('login'));
-@endphp
+@endphpp
 
 <div class="findursch-advanced-home">
-    <div class="topbar">
-        <div class="wrap">
-            <a class="tb-x" href="{{ route('scholarships.index') }}">Scholarships</a>
-            <a class="tb-x" href="{{ route('events.index') }}">Events</a>
-            <a href="{{ route('articles.index') }}">Articles</a>
-            <a href="{{ route('contact') }}">Contact</a>
-        </div>
-    </div>
-
-    <header>
-        <div class="wrap">
-            <a class="logo logo-image" href="{{ route('home') }}" aria-label="FindURSCH home">
-                <img src="{{ $homeHeaderLogoUrl }}" alt="FindURSCH" width="168" height="42" fetchpriority="high"
-                     onerror="this.onerror=null;this.src='https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_horizontal_logo/062d6754-5266-46a5-9f83-1a97bc393a19.png';">
-            </a>
-
-            <nav id="nav" aria-label="Main navigation">
-                <a class="on" href="{{ route('home') }}" aria-current="page">Home</a>
-                <a href="{{ route('schools.index') }}">Schools</a>
-                <a href="{{ route('scholarships.index') }}">Scholarships</a>
-                <a href="{{ route('news.index') }}">News</a>
-                <a href="{{ route('jobs.index') }}">Jobs</a>
-                <a href="{{ route('events.index') }}">Events</a>
-                <a class="btn gold nlist" href="{{ route('register') }}">List your school</a>
-            </nav>
-
-            <div class="hacts">
-                <a class="ic bm" href="{{ auth()->check() ? route('user.saved-schools') : route('login') }}"
-                   aria-label="Saved schools" title="Saved schools">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>
-                    </svg>
-                </a>
-
-                <div class="acct">
-                    <button class="ic" id="ab" type="button" aria-label="Account"
-                            aria-expanded="false" aria-controls="am">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <circle cx="12" cy="8" r="4"/>
-                            <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>
-                        </svg>
-                    </button>
-
-                    <div class="am" id="am" hidden>
-                        @if(auth()->check())
-                            <a href="{{ $homeAccountUrl }}">My account</a>
-                            <a class="mo" href="{{ route('user.saved-schools') }}">Saved schools</a>
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <button type="submit">Log out</button>
-                            </form>
-                        @elseif($homeWorkspaceUrl)
-                            <a href="{{ $homeWorkspaceUrl }}">Open workspace</a>
-                            <a href="{{ route('login') }}">Log in</a>
-                            <a class="gold" href="{{ route('register') }}">List your school</a>
-                        @else
-                            <a href="{{ route('login') }}">Log in</a>
-                            <a href="{{ route('register') }}">Sign up</a>
-                            <a class="mo" href="{{ route('login') }}">Saved schools</a>
-                            <a class="gold" href="{{ route('register') }}">List your school</a>
-                        @endif
-                    </div>
-                </div>
-
-                <button class="menu" id="mb" type="button" aria-label="Menu"
-                        aria-controls="nav" aria-expanded="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <g class="b"><path d="M4 7h16M4 12h16M4 17h16"/></g>
-                        <g class="x"><path d="M6 6l12 12M18 6 6 18"/></g>
-                    </svg>
-                </button>
-            </div>
-        </div>
-    </header>
 
     <section class="hero" x-data="homepageHero(@js($homepageSlides))">
         <div class="hero-backgrounds" aria-hidden="true">
