@@ -1,9 +1,11 @@
+@props(['livewireNavigation' => true])
+
 @php
     $headerSettings = \App\Models\Setting::query()
         ->whereIn('key', [
             'site_name', 'site_horizontal_logo', 'site_homepage_logo', 'site_mobile_logo',
             'site_topbar_enabled', 'site_navigation_enabled', 'site_account_actions_enabled',
-            'site_header_cta_label',
+            'site_header_cta_label', 'site_navigation', 'primary_color', 'accent_color',
         ])
         ->pluck('value', 'key');
 
@@ -17,6 +19,10 @@
     $headerNavigationEnabled = filter_var($headerSettings['site_navigation_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
     $headerAccountActionsEnabled = filter_var($headerSettings['site_account_actions_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
     $headerCtaLabel = ($headerSettings['site_header_cta_label'] ?? null) ?: 'List your school';
+    $headerPrimaryColor = is_string($headerSettings['primary_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $headerSettings['primary_color'])
+        ? $headerSettings['primary_color'] : '#0c5a49';
+    $headerAccentColor = is_string($headerSettings['accent_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $headerSettings['accent_color'])
+        ? $headerSettings['accent_color'] : '#f0b030';
 
     $navigationFallback = [
         ['label' => 'Home', 'url' => route('home'), 'path' => '/'],
@@ -26,8 +32,15 @@
         ['label' => 'Jobs', 'url' => route('jobs.index'), 'path' => '/jobs'],
         ['label' => 'Events', 'url' => route('events.index'), 'path' => '/events'],
     ];
+    $savedNavigation = json_decode((string) ($headerSettings['site_navigation'] ?? '[]'), true);
+    $savedNavigation = is_array($savedNavigation) ? collect($savedNavigation) : collect();
     $currentPath = '/'.trim(request()->path(), '/');
-    $primaryNavigation = collect($navigationFallback)->map(function (array $item) use ($currentPath) {
+    $primaryNavigation = collect($navigationFallback)
+        ->filter(function (array $item) use ($savedNavigation) {
+            $saved = $savedNavigation->firstWhere('href', $item['path']);
+            return ! is_array($saved) || ($saved['enabled'] ?? true);
+        })
+        ->map(function (array $item) use ($currentPath) {
         $item['active'] = $item['path'] === '/'
             ? $currentPath === '/'
             : ($currentPath === $item['path'] || str_starts_with($currentPath, $item['path'].'/'));
@@ -55,10 +68,10 @@
         $headerAccountLabel = 'School dashboard';
     }
     $savedSchoolCount = auth()->check() ? auth()->user()->savedSchools()->count() : 0;
-    $useLivewireNavigation = ! request()->routeIs('schools.index');
+    $useLivewireNavigation = $livewireNavigation && ! request()->routeIs('schools.index');
 @endphp
 
-<div class="findursch-site-chrome" data-findursch-header>
+<div class="findursch-site-chrome" data-findursch-header style="--findursch-header-primary: {{ $headerPrimaryColor }}; --findursch-header-accent: {{ $headerAccentColor }};">
     @if($headerTopbarEnabled)
         <div class="findursch-site-topbar" role="region" aria-label="Quick links">
             <div class="findursch-site-topbar__inner">
@@ -122,6 +135,9 @@
 
         @if($headerNavigationEnabled)
             <div class="findursch-site-header__mobile" id="findursch-site-mobile-menu" data-site-mobile-menu hidden>
+                <a class="findursch-site-header__mobile-brand" href="{{ route('home') }}" @if($useLivewireNavigation) wire:navigate @endif>
+                    <img src="{{ $mobileLogoUrl }}" alt="{{ $siteName }}" width="148" height="36">
+                </a>
                 @foreach($primaryNavigation as $item)
                     <a href="{{ $item['url'] }}" @class(['is-active' => $item['active']]) @if($useLivewireNavigation) wire:navigate @endif>{{ $item['label'] }}</a>
                 @endforeach
