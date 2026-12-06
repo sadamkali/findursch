@@ -1,8 +1,6 @@
 <?php
 
-namespace App\\Support;
-
-use Illuminate\\Support\\Collection;
+namespace App\Support;
 
 final class PublicSiteNavigation
 {
@@ -84,8 +82,18 @@ final class PublicSiteNavigation
             ->values();
 
         // Jobs has always been part of the public homepage navigation, but older
-        // saved navigation JSON did not include it. Keep it in the shared shell.
-        if (! $items->contains(fn (array $item) => $item['path'] === '/jobs')) {
+        // saved navigation JSON did not include it. Keep it in the shared shell
+        // unless the administrator has explicitly configured it as disabled.
+        $jobsIsConfigured = collect($decoded)->contains(function ($entry) {
+            if (! is_array($entry)) {
+                return false;
+            }
+
+            $parts = parse_url(trim((string) ($entry['href'] ?? '')));
+            return is_array($parts) && ('/'.trim((string) ($parts['path'] ?? '/'), '/')) === '/jobs';
+        });
+
+        if (! $jobsIsConfigured && ! $items->contains(fn (array $item) => $item['path'] === '/jobs')) {
             $jobs = $defaults->get('/jobs');
             $eventsIndex = $items->search(fn (array $item) => $item['path'] === '/events');
 
