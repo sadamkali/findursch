@@ -330,7 +330,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .grid .tp h3.nm,.tp h3.nm{font-size:15.5px}
   .grid .ft,.ft{font-size:12.5px}
 }
+.school-pagination{display:flex;justify-content:center;margin-top:24px}
+.school-pagination .btn{min-width:190px}
+body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .15s}
 </style>
+<link rel="stylesheet" href="{{ asset('css/site-header.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
 </head>
 <body>
@@ -347,55 +351,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <symbol id="i-cap" viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2v4L12 21l7-3.8v-4L12 17l-7-3.8z" fill="#b9c8c1" stroke="none"/></symbol>
 </defs></svg>
 
-@php
-  $directoryIdentity = session('dashboard_identity');
-  $directoryIdentityRole = is_array($directoryIdentity) ? ($directoryIdentity['role'] ?? null) : null;
-  if (auth()->check()) {
-    if (auth()->user()->hasRole('admin')) {
-      $directoryAccountUrl = route('auth.dashboard-login', ['returnTo' => '/admin']);
-    } elseif (auth()->user()->hasRole('school_owner')) {
-      $directoryAccountUrl = route('auth.dashboard-login', ['returnTo' => '/owner']);
-    } else {
-      $directoryAccountUrl = route('user.home');
-    }
-  } elseif ($directoryIdentityRole === 'admin') {
-    $directoryAccountUrl = route('auth.dashboard-login', ['returnTo' => '/admin']);
-  } elseif ($directoryIdentityRole === 'school_owner') {
-    $directoryAccountUrl = route('auth.dashboard-login', ['returnTo' => '/owner']);
-  } else {
-    $directoryAccountUrl = route('login');
-  }
-@endphp
+p
 
-<div class="topbar"><div class="wrap">
-  <a href="{{ route('scholarships.index') }}">Scholarships</a>
-  <a href="{{ route('events.index') }}">Events</a>
-  <a href="{{ route('articles.index') }}">Articles</a>
-  <a href="{{ route('contact') }}">Contact</a>
-</div></div>
-
-<header><div class="wrap">
-  <a class="logo logo-image" href="{{ route('home') }}"><img src="{{ $headerLogoUrl }}" alt="FindURSCH" width="168" height="37" fetchpriority="high"></a>
-  <nav aria-label="Main navigation">
-    <a href="{{ route('home') }}">Home</a>
-    <a class="on" href="{{ route('schools.index') }}">Schools</a>
-    <a href="{{ route('scholarships.index') }}">Scholarships</a>
-    <a href="{{ route('news.index') }}">News</a>
-    <a href="{{ route('jobs.index') }}">Jobs</a>
-    <a href="{{ route('events.index') }}">Events</a>
-  </nav>
-  <div class="hic">
-    <a class="hb" href="{{ auth()->check() ? route('user.saved-schools') : route('login') }}" aria-label="Saved schools"><svg class="i"><use href="#i-bm"/></svg>@if(auth()->check() && $savedSchoolCount > 0)<em>{{ $savedSchoolCount }}</em>@endif</a>
-    <a class="hb" href="{{ $directoryAccountUrl }}" aria-label="Account"><svg class="i"><use href="#i-user"/></svg></a>
-  </div>
-  <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false">☰</button>
-</div></header>
-
-<a class="rtab" href="{{ route('register') }}">REGISTER YOUR SCHOOL</a>
+<x-site-header />
 
 <section class="sband"><div class="wrap">
   <form class="sform" method="GET" action="{{ route('schools.index') }}" role="search">
-    @foreach(request()->except(['q', 'page']) as $key => $value)
+    @foreach(request()->except(['q', 'page', 'shown']) as $key => $value)
       @if(is_array($value))
         @foreach($value as $item)<input type="hidden" name="{{ $key }}[]" value="{{ $item }}">@endforeach
       @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif
@@ -407,7 +369,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 </div></section>
 
 <main class="wrap">
-  <div class="crumb"><a href="{{ route('home') }}">Home</a><span>{{ number_format($schools->total()) }} verified schools in Uganda</span></div>
+  <div class="crumb"><a href="{{ route('home') }}">Home</a><span>{{ number_format($schoolTotal) }} verified schools in Uganda</span></div>
   <div class="cols">
     <aside id="filters" aria-label="Filters">
       <div class="sh"><span>Filters</span><button type="button" id="sx" aria-label="Close filters">✕</button></div>
@@ -419,9 +381,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         <input type="hidden" name="type" value="{{ $typeId }}">
 
         <div class="card box"><h5>Categories</h5><div class="fb"><b class="pl">Schools</b><ul class="cl short" id="cl">
-          <li class="{{ !$typeId ? 'on' : '' }}"><a href="{{ route('schools.index', request()->except(['type','page'])) }}">All schools <small>{{ number_format($allSchoolCount) }}</small></a></li>
+          <li class="{{ !$typeId ? 'on' : '' }}"><a href="{{ route('schools.index', request()->except(['type','page','shown'])) }}">All schools <small>{{ number_format($allSchoolCount) }}</small></a></li>
           @foreach($schoolTypes as $schoolType)
-            <li class="{{ (string)$typeId === (string)$schoolType->id ? 'on' : '' }}"><a href="{{ route('schools.index', array_merge(request()->except(['type','page']), ['type' => $schoolType->id])) }}"><i style="--c:{{ ['#2f6fd6','#2f9e5a','#e08a1e','#8a5bd6','#d6479a','#6b7f78','#c9a46a'][$loop->index % 7] }}"></i>{{ $schoolType->name }}<small>{{ number_format($schoolType->public_listing_count) }}</small></a></li>
+            <li class="{{ (string)$typeId === (string)$schoolType->id ? 'on' : '' }}"><a href="{{ route('schools.index', array_merge(request()->except(['type','page','shown']), ['type' => $schoolType->id])) }}"><i style="--c:{{ ['#2f6fd6','#2f9e5a','#e08a1e','#8a5bd6','#d6479a','#6b7f78','#c9a46a'][$loop->index % 7] }}"></i>{{ $schoolType->name }}<small>{{ number_format($schoolType->public_listing_count) }}</small></a></li>
           @endforeach
         </ul><button class="more" id="more" type="button">Show all categories</button></div></div>
 
@@ -462,16 +424,16 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <div class="qchips"><span class="qc on" aria-label="Publicly visible schools"><svg class="i"><use href="#i-check"/></svg>Verified public listings</span><a class="qc gd" href="{{ route('contact') }}">Ask about school fees</a></div>
       <h1 class="pt">Schools in Uganda</h1>
       <div class="mrow"><button type="button" data-o="">All filters</button><button type="button" data-o="fs-loc">Location</button><button type="button" data-o="fs-fee">Fee, UGX</button><button type="button" data-o="fs-cu">Curriculum</button></div>
-      <div class="result-meta"><span>Showing <b>{{ number_format($schools->firstItem() ?? 0) }}–{{ number_format($schools->lastItem() ?? 0) }}</b> of <b>{{ number_format($schools->total()) }}</b> schools</span>
-        <div class="view-links"><a class="{{ $viewMode === 'grid' ? 'on' : '' }}" href="{{ request()->fullUrlWithQuery(['view'=>'grid','page'=>null]) }}" aria-label="Grid view"><svg class="i"><use href="#i-grid"/></svg></a><a class="{{ $viewMode === 'list' ? 'on' : '' }}" href="{{ request()->fullUrlWithQuery(['view'=>'list','page'=>null]) }}" aria-label="List view"><svg class="i"><use href="#i-list"/></svg></a></div>
+      <div class="result-meta" data-first="{{ $resultFirstItem ?? 0 }}" data-last="{{ $resultLastItem ?? 0 }}" data-total="{{ $schoolTotal }}"><span>Showing <b>{{ number_format($resultFirstItem ?? 0) }}–{{ number_format($resultLastItem ?? 0) }}</b> of <b>{{ number_format($schoolTotal) }}</b> schools</span>
+        <div class="view-links"><a class="{{ $viewMode === 'grid' ? 'on' : '' }}" href="{{ request()->fullUrlWithQuery(['view'=>'grid','page'=>null,'shown'=>null]) }}" aria-label="Grid view"><svg class="i"><use href="#i-grid"/></svg></a><a class="{{ $viewMode === 'list' ? 'on' : '' }}" href="{{ request()->fullUrlWithQuery(['view'=>'list','page'=>null,'shown'=>null]) }}" aria-label="List view"><svg class="i"><use href="#i-list"/></svg></a></div>
       </div>
       <form class="sort-form" id="sortForm" method="GET" action="{{ route('schools.index') }}">
-        @foreach(request()->except(['region','sort','page']) as $key => $value)
+        @foreach(request()->except(['region','sort','page','shown']) as $key => $value)
           @if(is_array($value))@foreach($value as $item)<input type="hidden" name="{{ $key }}[]" value="{{ $item }}">@endforeach
           @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif
         @endforeach
-        <label><select name="region" aria-label="Filter by region" onchange="this.form.submit()"><option value="">All regions</option>@foreach($regions as $regionOption)<option value="{{ $regionOption->id }}" @selected((string)$regionId === (string)$regionOption->id)>{{ $regionOption->name }}</option>@endforeach</select></label>
-        <label><select name="sort" aria-label="Sort schools" onchange="this.form.submit()"><option value="newest" @selected($sort==='newest')>Newest first</option><option value="featured" @selected($sort==='featured')>Featured first</option><option value="name" @selected($sort==='name')>Name A–Z</option><option value="fee_low" @selected($sort==='fee_low')>Fees: low to high</option><option value="fee_high" @selected($sort==='fee_high')>Fees: high to low</option><option value="rating" @selected($sort==='rating')>Highest rated</option></select></label>
+        <label><select name="region" aria-label="Filter by region" onchange="this.form.requestSubmit()"><option value="">All regions</option>@foreach($regions as $regionOption)<option value="{{ $regionOption->id }}" @selected((string)$regionId === (string)$regionOption->id)>{{ $regionOption->name }}</option>@endforeach</select></label>
+        <label><select name="sort" aria-label="Sort schools" onchange="this.form.requestSubmit()"><option value="newest" @selected($sort==='newest')>Newest first</option><option value="featured" @selected($sort==='featured')>Featured first</option><option value="name" @selected($sort==='name')>Name A–Z</option><option value="fee_low" @selected($sort==='fee_low')>Fees: low to high</option><option value="fee_high" @selected($sort==='fee_high')>Fees: high to low</option><option value="rating" @selected($sort==='rating')>Highest rated</option></select></label>
       </form>
 
       <div class="act">@if($search !== '')<span class="qc">Search: “{{ $search }}”</span>@endif @if($typeId)<span class="qc">{{ optional($schoolTypes->firstWhere('id', $typeId))->name }}</span>@endif @if(count($selectedDistrictIds))<span class="qc">{{ count($selectedDistrictIds) }} district filter(s)</span>@endif @if($feeMin !== null || $feeMax !== null)<span class="qc">Tuition fee range applied</span>@endif @if($admissionsOpen)<span class="qc">Admissions open</span>@endif @if(request()->hasAny(['q','type','district','region','fee_min','fee_max','curriculum','boarding','admissions_open']))<a class="ca" href="{{ route('schools.index') }}">Clear all filters</a>@endif</div>
@@ -484,7 +446,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
             $locationText = collect([$school->town ?: $school->parish?->name, $school->district?->name])->filter()->unique()->implode(', ');
             $isFeatured = (bool) $school->is_featured && (!$school->featured_until || $school->featured_until->isFuture());
           @endphp
-          <article class="lc{{ $isFeatured ? ' prm' : '' }}">
+          <article class="lc{{ $isFeatured ? ' prm' : '' }}" data-school-id="{{ $school->id }}">
             <a class="im{{ $coverUrl ? '' : ' n0' }}" href="{{ route('schools.show', $school) }}" aria-label="View {{ $school->name }}">
               @if($coverUrl)<img src="{{ $coverUrl }}" alt="{{ $school->name }}" loading="lazy">@elseif($logoUrl)<img class="logo-mark" src="{{ $logoUrl }}" alt="{{ $school->name }} logo" loading="lazy">@else<svg class="i" style="width:48px;height:48px;stroke:none"><use href="#i-cap"/></svg>@endif
               @if($isFeatured)<div class="tags"><span>Featured</span></div>@endif
@@ -514,8 +476,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         @endforelse
       </div>
 
-      @if($schools->hasPages())
-        <nav class="school-pagination" aria-label="School result pages">
+      @if($loadMoreUrl)
+        <div class="school-pagination" id="school-pagination">
+          <a class="btn btn-brand" href="{{ $loadMoreUrl }}" rel="next" data-load-more>View more schools</a>
+        </div>
+      @elseif($schools instanceof \Illuminate\Pagination\LengthAwarePaginator && $schools->hasPages())
+        <nav class="school-pagination" id="school-pagination" aria-label="School result pages">
           @if($schools->onFirstPage())<span class="disabled" aria-disabled="true">‹</span>@else<a href="{{ $schools->previousPageUrl() }}" rel="prev" aria-label="Previous page">‹</a>@endif
           @foreach($schools->getUrlRange(max(1,$schools->currentPage()-2), min($schools->lastPage(),$schools->currentPage()+2)) as $page => $url)
             @if($page === $schools->currentPage())<span class="active" aria-current="page">{{ $page }}</span>@else<a href="{{ $url }}">{{ $page }}</a>@endif
@@ -557,12 +523,244 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   if(close)close.addEventListener('click',closeFilters); if(overlay)overlay.addEventListener('click',closeFilters);
   if(more&&categories)more.addEventListener('click',()=>{const short=categories.classList.toggle('short');more.textContent=short?'Show all categories':'Show fewer categories'});
   if(locationToggle&&locationList)locationToggle.addEventListener('click',()=>{const hidden=locationList.hidden;locationList.hidden=!hidden;locationToggle.setAttribute('aria-expanded',String(hidden))});
-  document.querySelectorAll('.mrow button').forEach(button=>button.addEventListener('click',()=>openFilters(button.dataset.o)));
+  document.addEventListener('click',event=>{const button=event.target.closest('.mrow button');if(button)openFilters(button.dataset.o)});
   document.querySelectorAll('.fh').forEach(button=>button.addEventListener('click',()=>{const panel=button.parentElement;const hidden=panel.classList.toggle('shut');const label=button.querySelector('span');if(label)label.textContent=hidden?'+':'—'}));
   document.getElementById('fclr')?.addEventListener('click',()=>{document.getElementById('lo').value='';document.getElementById('hi').value='';document.getElementById('filterForm').requestSubmit()});
   document.querySelectorAll('#filterForm input[type="checkbox"]').forEach(input=>input.addEventListener('change',()=>document.getElementById('filterForm').requestSubmit()));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeFilters()});
 })();
 </script>
+<script>
+(function () {
+    const initialFilterForm = document.getElementById('filterForm');
+    if (!initialFilterForm) return;
+
+    const directoryPath = new URL(initialFilterForm.action, window.location.href).pathname;
+    let activeController = null;
+    let latestRequest = 0;
+
+    const isDirectoryUrl = (url) =>
+        url.origin === window.location.origin && url.pathname === directoryPath;
+
+    const setBusy = (busy) => {
+        document.body.classList.toggle('directory-loading', busy);
+        const top = document.getElementById('top');
+        if (top) top.setAttribute('aria-busy', String(busy));
+    };
+
+    const syncFormControls = (currentForm, incomingForm) => {
+        if (!currentForm || !incomingForm) return;
+
+        Array.from(currentForm.elements).forEach((control) => {
+            if (!control.name || ['submit', 'button', 'reset', 'file'].includes(control.type)) return;
+
+            const candidates = Array.from(incomingForm.elements).filter((item) =>
+                item.name === control.name
+            );
+            if (!candidates.length) return;
+
+            if (control.type === 'checkbox' || control.type === 'radio') {
+                const matching = candidates.find((item) => item.value === control.value);
+                if (matching) control.checked = matching.checked;
+                return;
+            }
+
+            const matching = candidates.find((item) => item.type === control.type) || candidates[0];
+            control.value = matching.value;
+        });
+    };
+
+    const syncSearchForm = (url) => {
+        const form = document.querySelector('.sform');
+        if (!form) return;
+
+        const searchInput = form.querySelector('input[name="q"]');
+        if (searchInput) searchInput.value = url.searchParams.get('q') || '';
+
+        form.querySelectorAll('input[type="hidden"]').forEach((input) => input.remove());
+        for (const [name, value] of url.searchParams.entries()) {
+            if (['q', 'page', 'shown'].includes(name)) continue;
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = name;
+            hidden.value = value;
+            form.appendChild(hidden);
+        }
+    };
+
+    const syncCategoryLinks = (url) => {
+        const list = document.getElementById('cl');
+        if (!list) return;
+
+        const selectedType = url.searchParams.get('type');
+        list.querySelectorAll('li a').forEach((link) => {
+            const original = new URL(link.href, window.location.href);
+            const categoryType = original.searchParams.get('type');
+            const item = link.closest('li');
+
+            if (item) {
+                item.classList.toggle(
+                    'on',
+                    categoryType ? categoryType === selectedType : !selectedType
+                );
+            }
+
+            const next = new URL(url.href);
+            next.searchParams.delete('page');
+            next.searchParams.delete('shown');
+            if (categoryType) next.searchParams.set('type', categoryType);
+            else next.searchParams.delete('type');
+            link.href = next.pathname + next.search;
+        });
+    };
+
+    const buildFormUrl = (form) => {
+        const url = new URL(form.action || window.location.href, window.location.href);
+        url.search = '';
+
+        for (const [name, value] of new FormData(form).entries()) {
+            if (value instanceof File || String(value).trim() === '') continue;
+            url.searchParams.append(name, String(value));
+        }
+
+        return url;
+    };
+
+    const loadDirectory = async (targetUrl, options) => {
+        const url = new URL(targetUrl, window.location.href);
+        const settings = options || {};
+
+        if (!isDirectoryUrl(url)) {
+            window.location.assign(url.href);
+            return;
+        }
+
+        if (activeController) activeController.abort();
+        const controller = new AbortController();
+        activeController = controller;
+        const requestNumber = ++latestRequest;
+        setBusy(true);
+
+        try {
+            const response = await fetch(url.href, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                signal: controller.signal
+            });
+
+            if (!response.ok || new URL(response.url).pathname !== directoryPath) {
+                throw new Error('The directory response could not be updated.');
+            }
+
+            const html = await response.text();
+            const nextDocument = new DOMParser().parseFromString(html, 'text/html');
+            const nextTop = nextDocument.querySelector('#top');
+            const currentTop = document.querySelector('#top');
+
+            if (!nextTop || !currentTop) {
+                throw new Error('The updated school results were not present in the response.');
+            }
+
+            if (settings.append === true) {
+                const currentResults = currentTop.querySelector('#res');
+                const incomingResults = nextTop.querySelector('#res');
+
+                if (!currentResults || !incomingResults) {
+                    throw new Error('The next set of schools was not present in the response.');
+                }
+
+                const existingIds = new Set(
+                    Array.from(currentResults.querySelectorAll('[data-school-id]'))
+                        .map((card) => card.getAttribute('data-school-id'))
+                );
+
+                Array.from(incomingResults.children).forEach((card) => {
+                    const schoolId = card.getAttribute('data-school-id');
+                    if (!schoolId || !existingIds.has(schoolId)) {
+                        currentResults.appendChild(card);
+                        if (schoolId) existingIds.add(schoolId);
+                    }
+                });
+
+                const currentMeta = currentTop.querySelector('.result-meta');
+                const incomingMeta = nextTop.querySelector('.result-meta');
+                if (currentMeta && incomingMeta) currentMeta.replaceWith(incomingMeta);
+
+                const currentPagination = currentTop.querySelector('#school-pagination');
+                const incomingPagination = nextTop.querySelector('#school-pagination');
+
+                if (currentPagination) {
+                    if (incomingPagination) currentPagination.replaceWith(incomingPagination);
+                    else currentPagination.remove();
+                } else if (incomingPagination) {
+                    currentTop.appendChild(incomingPagination);
+                }
+            } else {
+                currentTop.replaceWith(nextTop);
+            }
+
+            const incomingFilterForm = nextDocument.querySelector('#filterForm');
+            syncFormControls(document.getElementById('filterForm'), incomingFilterForm);
+            syncSearchForm(url);
+
+            const incomingCount = nextDocument.querySelector('.crumb span');
+            const currentCount = document.querySelector('.crumb span');
+            if (incomingCount && currentCount) currentCount.textContent = incomingCount.textContent;
+
+            syncCategoryLinks(url);
+
+            if (settings.history !== false) {
+                window.history.pushState({ findurschDirectory: true }, '', url.pathname + url.search + url.hash);
+            }
+        } catch (error) {
+            if (error && error.name === 'AbortError') return;
+            window.location.assign(url.href);
+        } finally {
+            if (requestNumber === latestRequest) {
+                activeController = null;
+                setBusy(false);
+            }
+        }
+    };
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!form.matches('#filterForm, #sortForm, .sform')) return;
+
+        event.preventDefault();
+        loadDirectory(buildFormUrl(form));
+    });
+
+    document.addEventListener('click', (event) => {
+        const link = event.target.closest('a[href]');
+        if (!link) return;
+
+        const isCategory = Boolean(link.closest('#cl'));
+        const isViewToggle = Boolean(link.closest('.view-links'));
+        const isPaginationLink = Boolean(link.closest('.school-pagination'));
+        const isLoadMore = link.hasAttribute('data-load-more');
+        const isClearFilters = Boolean(link.closest('.act') && link.classList.contains('ca'));
+
+        if (!isCategory && !isViewToggle && !isPaginationLink && !isClearFilters) return;
+
+        const url = new URL(link.href, window.location.href);
+        if (!isDirectoryUrl(url)) return;
+
+        event.preventDefault();
+        loadDirectory(url, { append: isLoadMore });
+    });
+
+    window.addEventListener('popstate', () => {
+        loadDirectory(window.location.href, { history: false });
+    });
+
+    syncCategoryLinks(new URL(window.location.href));
+})();
+</script>
+
 </body>
 </html>

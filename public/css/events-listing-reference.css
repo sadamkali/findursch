@@ -35,8 +35,8 @@
 .event-directory-reference .ed-search button,.event-directory-reference .ed-button{border:0;border-radius:7px;background:var(--ed-brand);color:#fff;padding:11px 17px;font-size:11px;font-weight:800;cursor:pointer}
 .event-directory-reference .ed-search button:hover,.event-directory-reference .ed-button:hover{background:var(--ed-dark)}
 .event-directory-reference .ed-period{display:flex;gap:5px;flex-wrap:wrap}
-.event-directory-reference .ed-period a{border:1px solid var(--ed-line);border-radius:7px;padding:9px 13px;color:var(--ed-muted);font-size:11px;font-weight:700}
-.event-directory-reference .ed-period a.active,.event-directory-reference .ed-period a:hover{background:var(--ed-brand);border-color:var(--ed-brand);color:#fff}
+.event-directory-reference .ed-period a,.event-directory-reference .ed-period button{border:1px solid var(--ed-line);border-radius:7px;padding:9px 13px;color:var(--ed-muted);font-size:11px;font-weight:700}
+.event-directory-reference .ed-period a.active,.event-directory-reference .ed-period a:hover,.event-directory-reference .ed-period button.active,.event-directory-reference .ed-period button:hover{background:var(--ed-brand);border-color:var(--ed-brand);color:#fff}
 .event-directory-reference .ed-results-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:40px 0 18px}
 .event-directory-reference .ed-results-heading small{display:block;color:var(--ed-muted);font-size:9px;font-weight:800;letter-spacing:.13em;margin-bottom:5px}
 .event-directory-reference .ed-results-heading h2{font:700 27px/1.2 var(--ed-serif);color:var(--ed-brand);margin:0}
@@ -99,7 +99,7 @@
   .event-directory-reference .ed-search{min-width:0;width:100%}
   .event-directory-reference .ed-search button{padding:10px}
   .event-directory-reference .ed-period{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .event-directory-reference .ed-period a{text-align:center;padding:9px 5px;font-size:10px}
+  .event-directory-reference .ed-period a,.event-directory-reference .ed-period button{text-align:center;padding:9px 5px;font-size:10px}
   .event-directory-reference .ed-results-heading{margin-top:30px;align-items:flex-end}
   .event-directory-reference .ed-results-heading h2{font-size:23px}
   .event-directory-reference .ed-grid{grid-template-columns:1fr;gap:15px}
@@ -111,3 +111,5 @@
   .event-directory-reference .ed-register{top:38%;padding:14px 7px;font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.event-directory-reference *{transition:none!important}}
+
+.event-directory-reference .ed-period button{appearance:none;background:transparent;cursor:pointer;font-family:inherit}
