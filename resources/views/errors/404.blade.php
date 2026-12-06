@@ -8,6 +8,8 @@
 <meta name="description" content="We could not find the page you were looking for. Search FindURSCH or go back to the homepage.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset('css/site-header.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
 <style>
 /* ---------- TOKENS (shared by every page) ---------- */
 :root{
