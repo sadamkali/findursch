@@ -18,12 +18,10 @@ final class PublicSiteNavigation
         $defaults = collect([
             ['label' => 'Home', 'path' => '/', 'url' => route('home')],
             ['label' => 'Schools', 'path' => '/schools', 'url' => route('schools.index')],
-            ['label' => 'Compare', 'path' => '/compare', 'url' => route('compare')],
             ['label' => 'Scholarships', 'path' => '/scholarships', 'url' => route('scholarships.index')],
             ['label' => 'News', 'path' => '/news', 'url' => route('news.index')],
             ['label' => 'Jobs', 'path' => '/jobs', 'url' => route('jobs.index')],
             ['label' => 'Events', 'path' => '/events', 'url' => route('events.index')],
-            ['label' => 'Blogs', 'path' => '/articles', 'url' => route('articles.index')],
         ])->keyBy('path');
 
         $decoded = json_decode((string) $savedValue, true);
