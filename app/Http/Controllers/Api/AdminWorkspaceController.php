@@ -483,6 +483,7 @@ class AdminWorkspaceController extends Controller
             'is_featured' => ['required', 'boolean'],
             'featured_until' => ['nullable', 'date'],
             'rejection_reason' => ['nullable', 'string', 'max:2000'],
+            'allow_duplicate' => ['sometimes', 'boolean'],
         ]);
 
         $districtMatchesRegion = \App\Models\District::query()
@@ -511,6 +512,22 @@ class AdminWorkspaceController extends Controller
             ->where('id', $data['parish_id'])->where('sub_county_id', $data['sub_county_id'] ?? null)->exists()) {
             throw ValidationException::withMessages(['parish_id' => ['Choose a parish within the selected subcounty.']]);
         }
+
+        $duplicateCandidates = app(SchoolIdentityService::class)->findMatches([
+            'name' => $data['name'],
+            'district_id' => $data['district_id'],
+            'sub_county_id' => $data['sub_county_id'] ?? null,
+            'registration_number' => $data['registration_number'] ?? null,
+            'phone' => $data['phone'] ?? null,
+        ], (int) $school->id);
+        $highConfidence = array_values(array_filter($duplicateCandidates, fn (array $candidate) => $candidate['confidence'] === 'high'));
+        if ($highConfidence !== [] && ! (bool) ($data['allow_duplicate'] ?? false)) {
+            return response()->json([
+                'message' => 'A likely existing school was found. Review the matching records before saving this profile.',
+                'data' => ['duplicate_candidates' => $duplicateCandidates],
+            ], 409);
+        }
+        unset($data['allow_duplicate']);
 
         $permissions = ['admin.schools.edit_any'];
         $statusChanged = $data['status'] !== $school->status;
@@ -695,6 +712,7 @@ class AdminWorkspaceController extends Controller
             'owner_phone' => ['nullable', 'string', 'max:30'],
             'owner_school_role' => ['nullable', 'string', 'max:80'],
             'owner_password' => ['nullable', 'string', 'min:8', 'confirmed', 'max:128'],
+            'allow_duplicate' => ['sometimes', 'boolean'],
         ]);
 
         $districtMatchesRegion = \App\Models\District::query()
@@ -733,6 +751,22 @@ class AdminWorkspaceController extends Controller
                 ]);
             }
         }
+
+        $duplicateCandidates = app(SchoolIdentityService::class)->findMatches([
+            'name' => $data['name'],
+            'district_id' => $data['district_id'],
+            'sub_county_id' => $data['sub_county_id'] ?? null,
+            'registration_number' => $data['registration_number'] ?? null,
+            'phone' => $data['phone'] ?? null,
+        ]);
+        $highConfidence = array_values(array_filter($duplicateCandidates, fn (array $candidate) => $candidate['confidence'] === 'high'));
+        if ($highConfidence !== [] && ! (bool) ($data['allow_duplicate'] ?? false)) {
+            return response()->json([
+                'message' => 'A likely existing school was found. Review the matching records before creating another listing.',
+                'data' => ['duplicate_candidates' => $duplicateCandidates],
+            ], 409);
+        }
+        unset($data['allow_duplicate']);
 
         $data['status'] = $data['status'] ?? 'pending';
         $data['verification_status'] = $data['verification_status'] ?? 'unverified';
