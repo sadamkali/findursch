@@ -351,8 +351,6 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
 <symbol id="i-cap" viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2v4L12 21l7-3.8v-4L12 17l-7-3.8z" fill="#b9c8c1" stroke="none"/></symbol>
 </defs></svg>
 
-p
-
 <x-site-header />
 
 <section class="sband"><div class="wrap">
