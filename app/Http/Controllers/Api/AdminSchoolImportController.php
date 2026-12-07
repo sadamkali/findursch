@@ -162,13 +162,6 @@ class AdminSchoolImportController extends Controller
             'whatsapp_number' => 'whatsapp',
             'founded' => 'founded_year',
             'registration_no' => 'registration_number',
-            'representative_name' => 'owner_name',
-            'account_owner_name' => 'owner_name',
-            'owner' => 'owner_name',
-            'representative_email' => 'owner_email',
-            'account_owner_email' => 'owner_email',
-            'representative_phone' => 'owner_phone',
-            'account_owner_phone' => 'owner_phone',
         ];
 
         $headerIndex = null;
@@ -477,7 +470,6 @@ class AdminSchoolImportController extends Controller
                 'subcounty' => $subCountyName,
                 'parish' => $parishName,
                 'school_type' => $typeName,
-                'owner' => $ownerDetails,
                 'errors' => array_values(array_unique($errors)),
                 'warnings' => array_values(array_unique($warnings)),
                 'ready' => $errors === [],
@@ -496,7 +488,7 @@ class AdminSchoolImportController extends Controller
     }
 
     /**
-     * @param  array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, errors:array<int,string>, ready:bool}>  $rows
+     * @param  array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, errors:array<int,string>, warnings:array<int,string>, ready:bool}>  $rows
      * @return array<string, mixed>
      */
     private function summarise(array $rows): array
