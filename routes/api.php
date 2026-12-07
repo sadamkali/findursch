@@ -40,7 +40,6 @@ Route::middleware(['auth:sanctum'])
         Route::post('/schools/import/preview', [AdminSchoolImportController::class, 'preview'])->middleware('throttle:10,1');
         Route::get('/school-editor-options', [AdminWorkspaceController::class, 'schoolEditorOptions']);
         Route::get('/school-owner-options', [AdminWorkspaceController::class, 'schoolOwnerOptions']);
-        Route::post('/schools/bulk', [AdminWorkspaceController::class, 'bulkUpdateSchools']);
         Route::post('/schools', [AdminWorkspaceController::class, 'createSchool']);
         Route::get('/schools/{id}/editor', [AdminWorkspaceController::class, 'schoolEditor'])->whereNumber('id');
         Route::patch('/schools/{id}/editor', [AdminWorkspaceController::class, 'updateSchoolEditor'])->whereNumber('id');

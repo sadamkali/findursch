@@ -106,6 +106,7 @@ class AdminWorkspaceController extends Controller
                     'owner_assignment' => ['sometimes', 'nullable', 'in:assigned,unassigned'],
                     'owner_status' => ['sometimes', 'nullable', 'in:active,inactive,suspended,banned'],
                     'profile_quality' => ['sometimes', 'nullable', 'in:needs_details,complete'],
+                    'review_queue' => ['sometimes', 'boolean'],
                     'page' => ['sometimes', 'integer', 'min:1'],
                     'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
                     'sort' => ['sometimes', 'in:newest,oldest,name,name_desc,updated,district,status,verification,featured'],
@@ -396,6 +397,7 @@ class AdminWorkspaceController extends Controller
             'filters.owner_assignment' => ['sometimes', 'nullable', 'in:assigned,unassigned'],
             'filters.owner_status' => ['sometimes', 'nullable', 'in:active,inactive,suspended,banned'],
             'filters.profile_quality' => ['sometimes', 'nullable', 'in:needs_details,complete'],
+            'filters.review_queue' => ['sometimes', 'boolean'],
             'rejection_reason' => ['required_if:action,reject', 'nullable', 'string', 'max:2000'],
         ]);
 
@@ -507,6 +509,13 @@ class AdminWorkspaceController extends Controller
 
     private function applySchoolDirectoryFilters($query, array $filters): void
     {
+        if (filter_var($filters['review_queue'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $query->where(function ($reviewQueue) {
+                $reviewQueue->where('verification_status', 'pending')
+                    ->orWhereIn('status', ['draft', 'pending']);
+            });
+        }
+
         $search = trim((string) ($filters['q'] ?? ''));
         if ($search !== '') {
             $query->where(function ($builder) use ($search) {
