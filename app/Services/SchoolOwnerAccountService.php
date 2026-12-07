@@ -20,29 +20,57 @@ class SchoolOwnerAccountService
     }
 
     /**
+     * Generate a stable, non-deliverable placeholder address for a row in an
+     * import file. This lets the same row be recognized after a batch retry.
+     */
+    public function importPlaceholderEmail(string $fingerprint, int $rowNumber): string
+    {
+        return 'unassigned+'.Str::lower($fingerprint).'.'.$rowNumber.'@owners.findursch.invalid';
+    }
+
+    /**
      * Create an inactive internal owner placeholder for an imported school.
      * The reserved .invalid address cannot receive email; no invitation is sent.
+     *
+     * A stable email and preloaded role may be supplied by the chunked importer
+     * to make retries safe and avoid repeating a role lookup for every school.
      */
-    public function createUnassigned(int $districtId): User
+    public function createUnassigned(int $districtId, ?string $email = null, ?Role $role = null): User
     {
-        Role::findOrCreate('school_owner', 'web');
+        $role ??= Role::findOrCreate('school_owner', 'web');
+        $email ??= 'unassigned+'.Str::uuid().'@owners.findursch.invalid';
 
-        $owner = User::query()->create([
+        $existing = User::query()->where('email', $email)->first();
+        if ($existing) {
+            if (! $this->isUnassigned($existing) || (int) $existing->district_id !== $districtId) {
+                throw new \LogicException('The import placeholder address is already assigned to a different account.');
+            }
+
+            if (! $existing->hasRole('school_owner')) {
+                $existing->assignRole($role);
+            }
+
+            return $existing;
+        }
+
+        $owner = new User([
             'name' => 'Unassigned School Owner',
-            'email' => 'unassigned+'.Str::uuid().'@owners.findursch.invalid',
+            'email' => $email,
             'password' => Str::random(64),
             'phone' => null,
             'school_role' => self::UNASSIGNED_SCHOOL_ROLE,
             'district_id' => $districtId,
         ]);
 
+        // Set system-only fields before the first save: one user INSERT instead
+        // of INSERT followed by an UPDATE.
         $owner->forceFill([
             'user_type' => 'school_owner',
             'status' => 'inactive',
             'owner_invitation_pending' => false,
-        ])->save();
-
-        $owner->assignRole('school_owner');
+        ]);
+        $owner->save();
+        $owner->assignRole($role);
 
         return $owner;
     }

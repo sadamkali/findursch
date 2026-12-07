@@ -10,6 +10,7 @@ use App\Models\Parish;
 use App\Models\School;
 use App\Models\SubCounty;
 use App\Models\SchoolType;
+use App\Models\User;
 use App\Services\SchoolOwnerAccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Spatie\Permission\Models\Role;
 
 class AdminSchoolImportController extends Controller
 {
@@ -26,7 +28,8 @@ class AdminSchoolImportController extends Controller
     {
         $this->authorizeImport($request);
         $file = $this->validatedFile($request);
-        $rows = $this->prepareRows($file);
+        $fingerprint = $this->fileFingerprint($file);
+        $rows = $this->prepareRows($file, $fingerprint);
 
         return response()->json(['data' => $this->summarise($rows)]);
     }
@@ -35,7 +38,12 @@ class AdminSchoolImportController extends Controller
     {
         $this->authorizeImport($request);
         $file = $this->validatedFile($request);
-        $rows = $this->prepareRows($file);
+        $chunk = $request->validate([
+            'chunk_offset' => ['sometimes', 'integer', 'min:0'],
+            'chunk_size' => ['sometimes', 'integer', 'min:1', 'max:20'],
+        ]);
+        $fingerprint = $this->fileFingerprint($file);
+        $rows = $this->prepareRows($file, $fingerprint);
         $summary = $this->summarise($rows);
 
         if ($summary['total_rows'] === 0) {
@@ -49,20 +57,52 @@ class AdminSchoolImportController extends Controller
             ], 422);
         }
 
+        // Older dashboard builds submit the whole file in one request. Refuse
+        // large one-shot imports rather than silently importing only part of it.
+        if (! array_key_exists('chunk_size', $chunk) && $summary['total_rows'] > 20) {
+            return response()->json([
+                'message' => 'This file must be imported in batches. Refresh the administrator dashboard and check the file again.',
+                'data' => $summary,
+            ], 409);
+        }
 
-        $result = DB::transaction(function () use ($rows): array {
+        $chunkOffset = (int) ($chunk['chunk_offset'] ?? 0);
+        $chunkSize = (int) ($chunk['chunk_size'] ?? 20);
+
+        if ($chunkOffset >= $summary['total_rows']) {
+            return response()->json([
+                'message' => 'The requested import batch is outside the file range. Check the file again and retry.',
+            ], 422);
+        }
+
+        $chunkRows = array_slice($rows, $chunkOffset, $chunkSize);
+        $ownerAccounts = app(SchoolOwnerAccountService::class);
+
+        $result = DB::transaction(function () use ($chunkRows, $fingerprint, $ownerAccounts): array {
             $count = 0;
-            $ownerAccounts = app(SchoolOwnerAccountService::class);
+            $alreadyImported = 0;
+            $placeholderRole = null;
 
-            foreach ($rows as $row) {
+            foreach ($chunkRows as $row) {
                 if (! $row['ready']) {
                     continue;
                 }
 
-                // School imports are ownership-neutral. A disabled internal
-                // placeholder satisfies the required owner relationship until
-                // an administrator assigns a real representative separately.
-                $owner = $ownerAccounts->createUnassigned((int) $row['data']['district_id']);
+                // A completed row from this exact file is skipped on retry.
+                // Its stable placeholder email makes the operation idempotent.
+                if ($row['already_imported'] ?? false) {
+                    $alreadyImported++;
+                    continue;
+                }
+
+                $placeholderRole ??= Role::findOrCreate('school_owner', 'web');
+                $ownerEmail = $ownerAccounts->importPlaceholderEmail($fingerprint, (int) $row['row_number']);
+                $owner = $ownerAccounts->createUnassigned(
+                    (int) $row['data']['district_id'],
+                    $ownerEmail,
+                    $placeholderRole
+                );
+
                 $school = School::query()->create([
                     ...$row['data'],
                     'owner_id' => $owner->id,
@@ -75,20 +115,39 @@ class AdminSchoolImportController extends Controller
                 $count++;
             }
 
-            return ['count' => $count];
+            return ['count' => $count, 'already_imported' => $alreadyImported];
         });
 
+        $processedRows = count($chunkRows);
+        $nextOffset = $chunkOffset + $processedRows;
+        $hasMore = $nextOffset < $summary['total_rows'];
+
         return response()->json([
-            'message' => $result['count'].' school record'.($result['count'] === 1 ? '' : 's').' imported successfully. Each school has an inactive, unassigned system-owner placeholder. No invitation was sent; assign a real representative later from the school record.',
+            'message' => $processedRows.' rows processed; '.$result['count'].' new school record'.($result['count'] === 1 ? '' : 's').' imported. Existing rows from this same file were safely skipped. No owner invitations were sent.',
             'data' => [
                 'imported_rows' => $result['count'],
+                'already_imported_rows' => $result['already_imported'],
+                'processed_rows' => $processedRows,
+                'next_offset' => $nextOffset,
+                'total_rows' => $summary['total_rows'],
+                'has_more' => $hasMore,
                 'unassigned_owner_accounts_created' => $result['count'],
                 'owner_invitations_sent' => 0,
                 'owner_invitations_failed' => 0,
                 'file_name' => $file->getClientOriginalName(),
             ],
         ]);
+    }
 
+    private function fileFingerprint(UploadedFile $file): string
+    {
+        $fingerprint = hash_file('sha256', $file->getRealPath());
+
+        if (! is_string($fingerprint)) {
+            throw new \RuntimeException('The uploaded file could not be fingerprinted.');
+        }
+
+        return $fingerprint;
     }
 
     private function authorizeImport(Request $request): void
@@ -118,7 +177,7 @@ class AdminSchoolImportController extends Controller
      *
      * @return array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, errors:array<int,string>, warnings:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
      */
-    private function prepareRows(UploadedFile $file): array
+    private function prepareRows(UploadedFile $file, ?string $importFingerprint = null): array
     {
         try {
             $extension = strtolower($file->getClientOriginalExtension());
@@ -214,6 +273,21 @@ class AdminSchoolImportController extends Controller
         $existingSchoolKeys = [];
         foreach (School::query()->get(['district_id', 'name']) as $existingSchool) {
             $existingSchoolKeys[(int) $existingSchool->district_id.'|'.mb_strtolower(trim((string) $existingSchool->name))] = true;
+        }
+
+        // A deterministic, non-deliverable placeholder email marks each row
+        // committed by an earlier batch of this exact uploaded file.
+        $ownerAccounts = app(SchoolOwnerAccountService::class);
+        $importOwnersByEmail = collect();
+
+        if ($importFingerprint !== null) {
+            // The reserved .invalid address is the durable per-row completion
+            // marker. Keep recognizing it even if an admin later reassigns the
+            // school-owner account or edits the imported school record.
+            $importOwnersByEmail = User::query()
+                ->where('email', 'like', 'unassigned+'.$importFingerprint.'.%@owners.findursch.invalid')
+                ->pluck('email')
+                ->flip();
         }
 
         foreach (array_slice($sheetRows, $headerIndex + 1, null, true) as $index => $cells) {
@@ -518,9 +592,16 @@ class AdminSchoolImportController extends Controller
                 $curriculumIds[] = (int) $curriculum->id;
             }
 
+            $alreadyImported = false;
+            if ($importFingerprint !== null) {
+                $ownerEmail = $ownerAccounts->importPlaceholderEmail($importFingerprint, $rowNumber);
+                $alreadyImported = $importOwnersByEmail->has($ownerEmail);
+            }
+
             if ($district && $name !== '') {
-                $duplicateKey = mb_strtolower($name).'|'.$district->id;
-                if (isset($seenInFile[$duplicateKey]) || isset($existingSchoolKeys[$duplicateKey])) {
+                // Keep the key order consistent with the existing-school map.
+                $duplicateKey = (int) $district->id.'|'.mb_strtolower($name);
+                if (isset($seenInFile[$duplicateKey]) || (isset($existingSchoolKeys[$duplicateKey]) && ! $alreadyImported)) {
                     $errors[] = 'A school with this name already exists in the selected district.';
                 }
                 $seenInFile[$duplicateKey] = true;
@@ -534,6 +615,7 @@ class AdminSchoolImportController extends Controller
                 'subcounty' => $subCountyName,
                 'parish' => $parishName,
                 'school_type' => $typeName,
+                'already_imported' => $alreadyImported,
                 'errors' => array_values(array_unique($errors)),
                 'warnings' => array_values(array_unique($warnings)),
                 'ready' => $errors === [],
@@ -560,12 +642,14 @@ class AdminSchoolImportController extends Controller
         $ready = count(array_filter($rows, fn ($row) => $row['ready']));
         $errors = count($rows) - $ready;
         $warningRows = count(array_filter($rows, fn ($row) => ($row['warnings'] ?? []) !== []));
+        $alreadyImportedRows = count(array_filter($rows, fn ($row) => ($row['already_imported'] ?? false) === true));
 
         return [
             'total_rows' => count($rows),
             'ready_rows' => $ready,
             'error_rows' => $errors,
             'warning_rows' => $warningRows,
+            'already_imported_rows' => $alreadyImportedRows,
             'rows' => array_map(fn ($row) => [
                 'row_number' => $row['row_number'],
                 'school_name' => $row['school_name'],
@@ -576,6 +660,7 @@ class AdminSchoolImportController extends Controller
                 'school_type' => $row['school_type'],
                 'ownership' => $row['data']['ownership'] ?? null,
                 'owner_assignment' => 'Inactive unassigned system placeholder; no invitation will be sent.',
+                'already_imported' => (bool) ($row['already_imported'] ?? false),
                 'errors' => $row['errors'],
                 'warnings' => $row['warnings'] ?? [],
                 'ready' => $row['ready'],
