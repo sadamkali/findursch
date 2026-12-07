@@ -164,7 +164,23 @@ class DashboardAuthController extends Controller
             $saved = is_array($decoded) ? $decoded : [];
         }
 
-        return array_replace($defaults, is_array($saved) ? $saved : []);
+        $choices = array_replace($defaults, is_array($saved) ? $saved : []);
+
+        foreach ($choices as $key => $items) {
+            $choices[$key] = collect(is_array($items) ? $items : [])
+                ->values()
+                ->map(function ($item, $index) {
+                    if (! is_array($item)) return null;
+                    $item['sort_order'] = (int) ($item['sort_order'] ?? ($index * 10));
+                    return $item;
+                })
+                ->filter()
+                ->sortBy('sort_order')
+                ->values()
+                ->all();
+        }
+
+        return $choices;
     }
 
     private function activeRegistrationChoiceValues(string $key): array
@@ -180,6 +196,30 @@ class DashboardAuthController extends Controller
     public function registrationOptions(): JsonResponse
     {
         $config = $this->publishedFormConfig();
+        $referenceOptions = is_array($config['registration_options'] ?? null) ? $config['registration_options'] : [];
+        $orderedIds = static function (string $key) use ($referenceOptions): array {
+            return collect($referenceOptions[$key] ?? [])
+                ->sortBy(fn ($item) => (int) ($item['sort_order'] ?? 0))
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+        };
+        $orderModels = static function ($models, array $ids) {
+            $positions = array_flip($ids);
+            return $models
+                ->sortBy(fn ($model) => $positions[$model->id] ?? (PHP_INT_MAX + $model->id))
+                ->values();
+        };
+        $curricula = $orderModels(
+            Curriculum::query()->where('is_active', true)->get(['id', 'name']),
+            $orderedIds('curricula')
+        );
+        $facilities = $orderModels(
+            Facility::query()->where('is_active', true)->get(['id', 'name', 'category']),
+            $orderedIds('facilities')
+        )->sortBy(fn ($facility) => array_search($facility->id, $orderedIds('facilities'), true) === false ? PHP_INT_MAX : array_search($facility->id, $orderedIds('facilities'), true))->values();
+
         return response()->json([
             'data' => [
                 'school_types' => SchoolType::query()->where('is_active', true)->orderBy('order')->get(['id', 'name']),
@@ -198,8 +238,8 @@ class DashboardAuthController extends Controller
                 'towns' => DB::table('sub_counties')->where('is_active', true)->orderBy('name')
                     ->get(['id', 'name', 'district_id', 'county_id']),
                 'allow_custom_town' => filter_var(Setting::get('school_locations_allow_custom_town', '1'), FILTER_VALIDATE_BOOLEAN),
-                'curricula' => Curriculum::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-                'facilities' => Facility::query()->where('is_active', true)->orderBy('category')->orderBy('name')->get(['id', 'name', 'category']),
+                'curricula' => $curricula,
+                'facilities' => $facilities,
                 'registration_choices' => $this->registrationChoices(),
                 'form_fields' => collect($config['fields'] ?? [])->where('enabled', true)->whereNotNull('registration_step')->sortBy('sort_order')->values(),
                 'option_lists' => $config['option_lists'] ?? [],
