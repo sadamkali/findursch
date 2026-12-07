@@ -30,7 +30,23 @@ class AdminFormController extends Controller
 
     private function emptyConfig(): array
     {
-        return ['version' => 2, 'fields' => [], 'option_lists' => [], 'registration_options' => []];
+        return [
+            'version' => 3,
+            'fields' => [],
+            'option_lists' => [],
+            'registration_options' => [],
+            'registration_layout' => $this->defaultRegistrationLayout(),
+            'hidden_registration_fields' => [],
+        ];
+    }
+
+    private function defaultRegistrationLayout(): array
+    {
+        return [
+            '2' => ['school_name', 'school_type', 'ownership', 'curriculum', 'gender_policy', 'boarding_type', 'religious_affiliation', 'founded_year', 'website', 'description', 'logo', 'badge'],
+            '3' => ['district', 'county', 'sub_county', 'parish', 'po_box', 'physical_address', 'nearest_landmark', 'maps_url', 'school_phone', 'school_email'],
+            '4' => ['facilities', 'fees_from', 'fees_to', 'activities', 'youtube_url', 'facebook_url', 'instagram_url', 'cover', 'referral_source'],
+        ];
     }
 
     private function defaultStaticChoices(): array
@@ -431,11 +447,38 @@ class AdminFormController extends Controller
             ];
         }
 
+        $defaultLayout = $this->defaultRegistrationLayout();
+        $registrationLayout = [];
+        foreach (['2', '3', '4'] as $step) {
+            $customKeys = collect($normalizedFields)
+                ->filter(fn ($field) => (string) ($field['registration_step'] ?? '') === $step)
+                ->map(fn ($field) => 'custom:'.$field['key'])
+                ->values()
+                ->all();
+            $validKeys = array_values(array_unique([...($defaultLayout[$step] ?? []), ...$customKeys]));
+            $requested = $input['registration_layout'][$step] ?? [];
+            if (! is_array($requested)) $requested = [];
+            $requested = array_values(array_unique(array_filter($requested, fn ($key) => is_string($key) && in_array($key, $validKeys, true))));
+            $registrationLayout[$step] = array_values([...$requested, ...array_values(array_diff($validKeys, $requested))]);
+        }
+
+        // Critical registration fields remain visible because the registration
+        // endpoint requires them. Optional standard fields can be hidden without
+        // deleting historic values from existing school records.
+        $protectedFields = ['school_name', 'school_type', 'ownership', 'description', 'district', 'county', 'sub_county', 'physical_address'];
+        $allLayoutKeys = array_merge(...array_values($defaultLayout));
+        $hiddenRegistrationFields = array_values(array_unique(array_filter(
+            is_array($input['hidden_registration_fields'] ?? null) ? $input['hidden_registration_fields'] : [],
+            fn ($key) => is_string($key) && in_array($key, $allLayoutKeys, true) && ! in_array($key, $protectedFields, true)
+        )));
+
         return [
-            'version' => 2,
+            'version' => 3,
             'fields' => $normalizedFields,
             'option_lists' => array_values($normalizedLists),
             'registration_options' => $this->normalizeRegistrationOptions($input['registration_options'] ?? null),
+            'registration_layout' => $registrationLayout,
+            'hidden_registration_fields' => $hiddenRegistrationFields,
         ];
     }
 
@@ -582,8 +625,12 @@ class AdminFormController extends Controller
             }
         }
 
-        if (! $permissions['can_edit_fields'] && $config['fields'] !== $currentDraft['fields']) {
-            abort(403, 'Your role can manage registration choices but cannot edit custom fields.');
+        if (! $permissions['can_edit_fields'] && (
+            $config['fields'] !== $currentDraft['fields'] ||
+            ($config['registration_layout'] ?? []) !== ($currentDraft['registration_layout'] ?? []) ||
+            ($config['hidden_registration_fields'] ?? []) !== ($currentDraft['hidden_registration_fields'] ?? [])
+        )) {
+            abort(403, 'Your role can manage registration choices but cannot edit custom fields or the registration field layout.');
         }
         if (! $permissions['can_manage_options'] && (
             $config['option_lists'] !== $currentDraft['option_lists'] ||
