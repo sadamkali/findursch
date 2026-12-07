@@ -224,6 +224,7 @@ class AdminSchoolImportController extends Controller
             $subCountyName = trim((string) ($values['subcounty'] ?? ''));
             $parishName = trim((string) ($values['parish'] ?? ''));
             $typeName = trim((string) ($values['school_type'] ?? ''));
+            $ownershipInput = trim((string) ($values['ownership'] ?? ''));
             if ($name === '') {
                 $errors[] = 'School Name is required.';
             }
@@ -334,6 +335,24 @@ class AdminSchoolImportController extends Controller
                     : 'School Type "'.$typeName.'" does not match an existing school type.';
             }
 
+            // Ownership classifies the school itself, independently of its
+            // assigned school-owner login account. It is optional and never
+            // inferred when the spreadsheet leaves it blank.
+            $ownershipKey = mb_strtolower(trim($ownershipInput));
+            $ownershipKey = str_replace('&', ' and ', $ownershipKey);
+            $ownershipKey = trim(preg_replace('/\\s+/', ' ', preg_replace('/[^a-z0-9]+/i', ' ', $ownershipKey) ?? '') ?? '');
+            $ownership = match ($ownershipKey) {
+                '' => null,
+                'private' => 'Private',
+                'government', 'government school', 'public' => 'Government',
+                'faith based', 'faith based school' => 'Faith-based',
+                'ngo community', 'ngo and community', 'community' => 'NGO / Community',
+                default => null,
+            };
+            if ($ownershipInput !== '' && $ownership === null) {
+                $warnings[] = 'Ownership "'.$ownershipInput.'" is not a recognised category (Private, Government, Faith-based, NGO / Community); it was left unassigned.';
+            }
+
             $normaliseChoice = function (?string $value): string {
                 $value = mb_strtolower(trim((string) $value));
                 $value = str_replace('&', ' and ', $value);
@@ -385,6 +404,7 @@ class AdminSchoolImportController extends Controller
                 'sub_county_id' => $subCounty?->id,
                 'parish_id' => $parish?->id,
                 'name' => $name,
+                'ownership' => $ownership,
                 // Keep unprovided descriptive/contact information empty so an
                 // administrator can complete each school's real details later.
                 'tagline' => $optional('tagline'),
@@ -510,6 +530,7 @@ class AdminSchoolImportController extends Controller
                 'subcounty' => $row['subcounty'],
                 'parish' => $row['parish'],
                 'school_type' => $row['school_type'],
+                'ownership' => $row['data']['ownership'] ?? null,
                 'owner_assignment' => 'Inactive unassigned system placeholder; no invitation will be sent.',
                 'errors' => $row['errors'],
                 'warnings' => $row['warnings'] ?? [],
