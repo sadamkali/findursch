@@ -197,6 +197,25 @@ class AdminSchoolImportController extends Controller
         $prepared = [];
         $seenInFile = [];
 
+        // Cache reference lookups for the duration of the request. School
+        // import files commonly repeat the same District, School Type,
+        // County, Subcounty and Curriculum on many rows; querying each one
+        // again per row can exhaust the 30-second PHP request limit.
+        $districtMatchCache = [];
+        $countyMatchCache = [];
+        $subCountyMatchCache = [];
+        $parishMatchCache = [];
+        $schoolTypeCache = [];
+        $curriculumCache = [];
+        $inferredCountyCache = [];
+
+        // Read only the columns needed for duplicate checks once instead of
+        // issuing a separate LOWER(name) query for every imported school.
+        $existingSchoolKeys = [];
+        foreach (School::query()->get(['district_id', 'name']) as $existingSchool) {
+            $existingSchoolKeys[(int) $existingSchool->district_id.'|'.mb_strtolower(trim((string) $existingSchool->name))] = true;
+        }
+
         foreach (array_slice($sheetRows, $headerIndex + 1, null, true) as $index => $cells) {
             $values = [];
 
@@ -232,9 +251,13 @@ class AdminSchoolImportController extends Controller
             // Resolve each location strictly within its parent. This prevents a
             // County, Subcounty or Parish with the same name elsewhere in Uganda
             // from being linked to the wrong District.
-            $districtMatches = $districtName !== ''
-                ? District::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($districtName)])->get()
-                : collect();
+            $districtKey = mb_strtolower($districtName);
+            if (! array_key_exists($districtKey, $districtMatchCache)) {
+                $districtMatchCache[$districtKey] = $districtName !== ''
+                    ? District::query()->whereRaw('LOWER(name) = ?', [$districtKey])->get()
+                    : collect();
+            }
+            $districtMatches = $districtMatchCache[$districtKey];
             $district = null;
             if ($districtName === '') {
                 $errors[] = 'District is required.';
@@ -253,10 +276,14 @@ class AdminSchoolImportController extends Controller
                 if (! $district) {
                     $warnings[] = 'County could not be matched because the required District is invalid; it was left unassigned.';
                 } else {
-                    $countyMatches = County::query()
-                        ->where('district_id', $district->id)
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($countyName)])
-                        ->get();
+                    $countyKey = (int) $district->id.'|'.mb_strtolower($countyName);
+                    if (! array_key_exists($countyKey, $countyMatchCache)) {
+                        $countyMatchCache[$countyKey] = County::query()
+                            ->where('district_id', $district->id)
+                            ->whereRaw('LOWER(name) = ?', [mb_strtolower($countyName)])
+                            ->get();
+                    }
+                    $countyMatches = $countyMatchCache[$countyKey];
 
                     if ($countyMatches->count() === 1) {
                         $county = $countyMatches->first();
@@ -273,20 +300,28 @@ class AdminSchoolImportController extends Controller
                 if (! $district) {
                     $warnings[] = 'Subcounty could not be matched because the required District is invalid; it was left unassigned.';
                 } else {
-                    $subCountyQuery = SubCounty::query()
-                        ->where('district_id', $district->id)
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($subCountyName)]);
+                    $subCountyKey = (int) $district->id.'|'.(int) ($county?->id ?? 0).'|'.mb_strtolower($subCountyName);
+                    if (! array_key_exists($subCountyKey, $subCountyMatchCache)) {
+                        $subCountyQuery = SubCounty::query()
+                            ->where('district_id', $district->id)
+                            ->whereRaw('LOWER(name) = ?', [mb_strtolower($subCountyName)]);
 
-                    if ($county) {
-                        $subCountyQuery->where('county_id', $county->id);
+                        if ($county) {
+                            $subCountyQuery->where('county_id', $county->id);
+                        }
+
+                        $subCountyMatchCache[$subCountyKey] = $subCountyQuery->get();
                     }
-
-                    $subCountyMatches = $subCountyQuery->get();
+                    $subCountyMatches = $subCountyMatchCache[$subCountyKey];
                     if ($subCountyMatches->count() === 1) {
                         $subCounty = $subCountyMatches->first();
 
                         if (! $county && $subCounty->county_id) {
-                            $inferredCounty = County::query()->find($subCounty->county_id);
+                            $inferredCountyId = (int) $subCounty->county_id;
+                            if (! array_key_exists($inferredCountyId, $inferredCountyCache)) {
+                                $inferredCountyCache[$inferredCountyId] = County::query()->find($inferredCountyId);
+                            }
+                            $inferredCounty = $inferredCountyCache[$inferredCountyId];
                             if ($inferredCounty) {
                                 $county = $inferredCounty;
                                 if ($countyName !== '') {
@@ -307,10 +342,14 @@ class AdminSchoolImportController extends Controller
                 if (! $subCounty) {
                     $warnings[] = 'Parish "'.$parishName.'" could not be matched because its Subcounty was not resolved; Parish was left unassigned.';
                 } else {
-                    $parishMatches = Parish::query()
-                        ->where('sub_county_id', $subCounty->id)
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($parishName)])
-                        ->get();
+                    $parishKey = (int) $subCounty->id.'|'.mb_strtolower($parishName);
+                    if (! array_key_exists($parishKey, $parishMatchCache)) {
+                        $parishMatchCache[$parishKey] = Parish::query()
+                            ->where('sub_county_id', $subCounty->id)
+                            ->whereRaw('LOWER(name) = ?', [mb_strtolower($parishName)])
+                            ->get();
+                    }
+                    $parishMatches = $parishMatchCache[$parishKey];
 
                     if ($parishMatches->count() === 1) {
                         $parish = $parishMatches->first();
@@ -322,13 +361,17 @@ class AdminSchoolImportController extends Controller
                 }
             }
 
-            $schoolType = $typeName !== ''
-                ? SchoolType::query()
-                    ->where(fn ($query) => $query
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($typeName)])
-                        ->orWhereRaw('LOWER(slug) = ?', [Str::slug($typeName)]))
-                    ->first()
-                : null;
+            $schoolTypeKey = mb_strtolower($typeName);
+            if (! array_key_exists($schoolTypeKey, $schoolTypeCache)) {
+                $schoolTypeCache[$schoolTypeKey] = $typeName !== ''
+                    ? SchoolType::query()
+                        ->where(fn ($query) => $query
+                            ->whereRaw('LOWER(name) = ?', [$schoolTypeKey])
+                            ->orWhereRaw('LOWER(slug) = ?', [Str::slug($typeName)]))
+                        ->first()
+                    : null;
+            }
+            $schoolType = $schoolTypeCache[$schoolTypeKey];
             if ($typeName === '' || ! $schoolType) {
                 $errors[] = $typeName === ''
                     ? 'School Type is required.'
@@ -456,12 +499,16 @@ class AdminSchoolImportController extends Controller
             $curriculumNames = array_filter(array_map('trim', preg_split('/[|;]/', (string) ($values['curricula'] ?? '')) ?: []));
 
             foreach ($curriculumNames as $curriculumName) {
-                $curriculum = Curriculum::query()
-                    ->where('is_active', true)
-                    ->where(fn ($query) => $query
-                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($curriculumName)])
-                        ->orWhereRaw('LOWER(abbreviation) = ?', [mb_strtolower($curriculumName)]))
-                    ->first();
+                $curriculumKey = mb_strtolower($curriculumName);
+                if (! array_key_exists($curriculumKey, $curriculumCache)) {
+                    $curriculumCache[$curriculumKey] = Curriculum::query()
+                        ->where('is_active', true)
+                        ->where(fn ($query) => $query
+                            ->whereRaw('LOWER(name) = ?', [$curriculumKey])
+                            ->orWhereRaw('LOWER(abbreviation) = ?', [$curriculumKey]))
+                        ->first();
+                }
+                $curriculum = $curriculumCache[$curriculumKey];
 
                 if (! $curriculum) {
                     $warnings[] = 'Curriculum "'.$curriculumName.'" does not match an active FindUrSch curriculum and was left unassigned.';
@@ -473,10 +520,7 @@ class AdminSchoolImportController extends Controller
 
             if ($district && $name !== '') {
                 $duplicateKey = mb_strtolower($name).'|'.$district->id;
-                if (isset($seenInFile[$duplicateKey]) || School::query()
-                    ->where('district_id', $district->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
-                    ->exists()) {
+                if (isset($seenInFile[$duplicateKey]) || isset($existingSchoolKeys[$duplicateKey])) {
                     $errors[] = 'A school with this name already exists in the selected district.';
                 }
                 $seenInFile[$duplicateKey] = true;
