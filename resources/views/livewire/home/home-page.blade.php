@@ -30,7 +30,7 @@
         }
     }
 
-@endphpp
+@endphp
 
 <div class="findursch-advanced-home">
 
@@ -46,7 +46,7 @@
         <div class="wrap hg">
             <div>
                 <h1>Find the right school for your child, anywhere in Uganda</h1>
-                <p class="sub">Compare nurseries, primary and secondary schools, vocational colleges and universities, with fees, requirements and contacts in one place.</p>
+                
 
                 <form class="find" method="GET" action="{{ route('schools.index') }}" role="search" id="home-search-form">
                     <div class="lv" id="lv" aria-label="Filter by school level">
