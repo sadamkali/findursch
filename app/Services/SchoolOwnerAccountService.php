@@ -10,6 +10,43 @@ use Spatie\Permission\Models\Role;
 
 class SchoolOwnerAccountService
 {
+    public const UNASSIGNED_SCHOOL_ROLE = 'System placeholder (unassigned)';
+
+    public function isUnassigned(?User $user): bool
+    {
+        return $user !== null
+            && $user->user_type === 'school_owner'
+            && $user->school_role === self::UNASSIGNED_SCHOOL_ROLE;
+    }
+
+    /**
+     * Create an inactive internal owner placeholder for an imported school.
+     * The reserved .invalid address cannot receive email; no invitation is sent.
+     */
+    public function createUnassigned(int $districtId): User
+    {
+        Role::findOrCreate('school_owner', 'web');
+
+        $owner = User::query()->create([
+            'name' => 'Unassigned School Owner',
+            'email' => 'unassigned+'.Str::uuid().'@owners.findursch.invalid',
+            'password' => Str::random(64),
+            'phone' => null,
+            'school_role' => self::UNASSIGNED_SCHOOL_ROLE,
+            'district_id' => $districtId,
+        ]);
+
+        $owner->forceFill([
+            'user_type' => 'school_owner',
+            'status' => 'inactive',
+            'owner_invitation_pending' => false,
+        ])->save();
+
+        $owner->assignRole('school_owner');
+
+        return $owner;
+    }
+
     /**
      * @return array{user: User, created: bool, invitation_pending: bool}
      */

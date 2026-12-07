@@ -10,13 +10,11 @@ use App\Models\Parish;
 use App\Models\School;
 use App\Models\SubCounty;
 use App\Models\SchoolType;
-use App\Models\User;
 use App\Services\SchoolOwnerAccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -51,9 +49,9 @@ class AdminSchoolImportController extends Controller
             ], 422);
         }
 
+
         $result = DB::transaction(function () use ($rows): array {
             $count = 0;
-            $invitationOwners = [];
             $ownerAccounts = app(SchoolOwnerAccountService::class);
 
             foreach ($rows as $row) {
@@ -61,51 +59,36 @@ class AdminSchoolImportController extends Controller
                     continue;
                 }
 
-                $owner = $ownerAccounts->resolveOrCreate($row['owner'], (int) $row['data']['district_id']);
+                // School imports are ownership-neutral. A disabled internal
+                // placeholder satisfies the required owner relationship until
+                // an administrator assigns a real representative separately.
+                $owner = $ownerAccounts->createUnassigned((int) $row['data']['district_id']);
                 $school = School::query()->create([
                     ...$row['data'],
-                    'owner_id' => $owner['user']->id,
+                    'owner_id' => $owner->id,
                 ]);
 
                 if ($row['curriculum_ids'] !== []) {
                     $school->curricula()->sync($row['curriculum_ids']);
                 }
 
-                if ($owner['invitation_pending']) {
-                    $invitationOwners[$owner['user']->id] = $owner['user'];
-                }
-
                 $count++;
             }
 
-            return ['count' => $count, 'invitation_owners' => array_values($invitationOwners)];
+            return ['count' => $count];
         });
 
-        $sentInvitations = 0;
-        $failedInvitations = 0;
-        $ownerAccounts = app(SchoolOwnerAccountService::class);
-        foreach ($result['invitation_owners'] as $owner) {
-            try {
-                if ($ownerAccounts->sendInvitation($owner) === Password::RESET_LINK_SENT) {
-                    $sentInvitations++;
-                } else {
-                    $failedInvitations++;
-                }
-            } catch (\Throwable $exception) {
-                report($exception);
-                $failedInvitations++;
-            }
-        }
-
         return response()->json([
-            'message' => $result['count'].' school record'.($result['count'] === 1 ? '' : 's').' imported successfully. Each school has an assigned owner account and is awaiting review.',
+            'message' => $result['count'].' school record'.($result['count'] === 1 ? '' : 's').' imported successfully. Each school has an inactive, unassigned system-owner placeholder. No invitation was sent; assign a real representative later from the school record.',
             'data' => [
                 'imported_rows' => $result['count'],
-                'owner_invitations_sent' => $sentInvitations,
-                'owner_invitations_failed' => $failedInvitations,
+                'unassigned_owner_accounts_created' => $result['count'],
+                'owner_invitations_sent' => 0,
+                'owner_invitations_failed' => 0,
                 'file_name' => $file->getClientOriginalName(),
             ],
         ]);
+
     }
 
     private function authorizeImport(Request $request): void
@@ -133,7 +116,7 @@ class AdminSchoolImportController extends Controller
      * resolve names against the existing reference lists and validate every
      * record before anything is written to the database.
      *
-     * @return array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, owner:array<string,mixed>, errors:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
+     * @return array<int, array{row_number:int, school_name:string, district:string, county:string, subcounty:string, parish:string, school_type:string, errors:array<int,string>, warnings:array<int,string>, ready:bool, data:array<string,mixed>, curriculum_ids:array<int,int>}>
      */
     private function prepareRows(UploadedFile $file): array
     {
@@ -205,7 +188,7 @@ class AdminSchoolImportController extends Controller
                 $candidate[$header] = (int) $column;
             }
 
-            if (count(array_intersect(['school_name', 'school_type', 'district', 'county', 'subcounty', 'owner_name', 'owner_email'], array_keys($candidate))) === 7) {
+            if (count(array_intersect(['school_name', 'school_type', 'district'], array_keys($candidate))) === 3) {
                 $headerIndex = (int) $index;
                 $headerMap = $candidate;
                 break;
@@ -242,23 +225,14 @@ class AdminSchoolImportController extends Controller
 
             $rowNumber = (int) $index + 1;
             $errors = [];
+            $warnings = [];
             $districtName = trim((string) ($values['district'] ?? ''));
             $countyName = trim((string) ($values['county'] ?? ''));
             $subCountyName = trim((string) ($values['subcounty'] ?? ''));
             $parishName = trim((string) ($values['parish'] ?? ''));
             $typeName = trim((string) ($values['school_type'] ?? ''));
-            $ownerName = trim((string) ($values['owner_name'] ?? ''));
-            $ownerEmail = Str::lower(trim((string) ($values['owner_email'] ?? '')));
-            $ownerPhone = trim((string) ($values['owner_phone'] ?? ''));
-
             if ($name === '') {
                 $errors[] = 'School Name is required.';
-            }
-            if ($ownerName === '') {
-                $errors[] = 'Owner Name is required so the school can receive a login account.';
-            }
-            if ($ownerEmail === '' || ! filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = 'A valid Owner Email is required for the school login account.';
             }
 
             // Resolve each location strictly within its parent. This prevents a
@@ -278,42 +252,79 @@ class AdminSchoolImportController extends Controller
                 $district = $districtMatches->first();
             }
 
-            $county = $district && $countyName !== ''
-                ? County::query()
-                    ->where('district_id', $district->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($countyName)])
-                    ->first()
-                : null;
-            if ($countyName === '') {
-                $errors[] = 'County is required.';
-            } elseif (! $county) {
-                $errors[] = 'County "'.$countyName.'" was not found under District "'.$districtName.'".';
+            // County, Subcounty and Parish are optional. Match only inside
+            // the selected District and leave uncertain values unassigned.
+            $county = null;
+            if ($countyName !== '') {
+                if (! $district) {
+                    $warnings[] = 'County could not be matched because the required District is invalid; it was left unassigned.';
+                } else {
+                    $countyMatches = County::query()
+                        ->where('district_id', $district->id)
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($countyName)])
+                        ->get();
+
+                    if ($countyMatches->count() === 1) {
+                        $county = $countyMatches->first();
+                    } elseif ($countyMatches->isEmpty()) {
+                        $warnings[] = 'County "'.$countyName.'" was not found under District "'.$districtName.'"; County was left unassigned.';
+                    } else {
+                        $warnings[] = 'County "'.$countyName.'" is ambiguous under District "'.$districtName.'"; County was left unassigned.';
+                    }
+                }
             }
 
-            $subCounty = $county && $subCountyName !== ''
-                ? SubCounty::query()
-                    ->where('district_id', $district->id)
-                    ->where('county_id', $county->id)
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($subCountyName)])
-                    ->first()
-                : null;
-            if ($subCountyName === '') {
-                $errors[] = 'Subcounty is required.';
-            } elseif (! $subCounty) {
-                $errors[] = 'Subcounty "'.$subCountyName.'" was not found under County "'.$countyName.'".';
+            $subCounty = null;
+            if ($subCountyName !== '') {
+                if (! $district) {
+                    $warnings[] = 'Subcounty could not be matched because the required District is invalid; it was left unassigned.';
+                } else {
+                    $subCountyQuery = SubCounty::query()
+                        ->where('district_id', $district->id)
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($subCountyName)]);
+
+                    if ($county) {
+                        $subCountyQuery->where('county_id', $county->id);
+                    }
+
+                    $subCountyMatches = $subCountyQuery->get();
+                    if ($subCountyMatches->count() === 1) {
+                        $subCounty = $subCountyMatches->first();
+
+                        if (! $county && $subCounty->county_id) {
+                            $inferredCounty = County::query()->find($subCounty->county_id);
+                            if ($inferredCounty) {
+                                $county = $inferredCounty;
+                                if ($countyName !== '') {
+                                    $warnings[] = 'County was inferred as "'.$inferredCounty->name.'" from the unique Subcounty match.';
+                                }
+                            }
+                        }
+                    } elseif ($subCountyMatches->isEmpty()) {
+                        $warnings[] = 'Subcounty "'.$subCountyName.'" was not found under the selected District'.($county ? ' and County "'.$county->name.'"' : '').'; Subcounty was left unassigned.';
+                    } else {
+                        $warnings[] = 'Subcounty "'.$subCountyName.'" is ambiguous under the selected District; Subcounty was left unassigned.';
+                    }
+                }
             }
 
             $parish = null;
             if ($parishName !== '') {
-                $parish = $subCounty
-                    ? Parish::query()
+                if (! $subCounty) {
+                    $warnings[] = 'Parish "'.$parishName.'" could not be matched because its Subcounty was not resolved; Parish was left unassigned.';
+                } else {
+                    $parishMatches = Parish::query()
                         ->where('sub_county_id', $subCounty->id)
                         ->whereRaw('LOWER(name) = ?', [mb_strtolower($parishName)])
-                        ->first()
-                    : null;
+                        ->get();
 
-                if (! $parish) {
-                    $errors[] = 'Parish "'.$parishName.'" was not found under Subcounty "'.$subCountyName.'".';
+                    if ($parishMatches->count() === 1) {
+                        $parish = $parishMatches->first();
+                    } elseif ($parishMatches->isEmpty()) {
+                        $warnings[] = 'Parish "'.$parishName.'" was not found under Subcounty "'.$subCountyName.'"; Parish was left unassigned.';
+                    } else {
+                        $warnings[] = 'Parish "'.$parishName.'" is ambiguous under Subcounty "'.$subCountyName.'"; Parish was left unassigned.';
+                    }
                 }
             }
 
@@ -342,36 +353,30 @@ class AdminSchoolImportController extends Controller
                 '', 'day', 'day only', 'day school' => 'day',
                 'boarding', 'boarding only', 'boarding school', 'full boarding' => 'boarding',
                 'mixed', 'both', 'day and boarding', 'day boarding', 'day plus boarding', 'mixed day and boarding' => 'mixed',
-                default => str_replace(' ', '_', $boardingInput),
+                default => null,
             };
+            if ($boarding === null) {
+                $warnings[] = 'Boarding Type "'.trim((string) ($values['boarding_type'] ?? '')).'" was not recognised; it was defaulted to Day.';
+                $boarding = 'day';
+            }
 
             $genderInput = $normaliseChoice($values['gender_policy'] ?? 'mixed');
             $gender = match ($genderInput) {
                 '', 'mixed', 'both', 'mixed boys and girls', 'boys and girls' => 'mixed',
                 'boys', 'boys only', 'male' => 'boys',
                 'girls', 'girls only', 'female' => 'girls',
-                default => str_replace(' ', '_', $genderInput),
+                default => null,
             };
+            if ($gender === null) {
+                $warnings[] = 'Gender Policy "'.trim((string) ($values['gender_policy'] ?? '')).'" was not recognised; it was defaulted to Mixed.';
+                $gender = 'mixed';
+            }
 
             $optional = function (string $key) use ($values): ?string {
                 $value = trim((string) ($values[$key] ?? ''));
 
                 return $value === '' ? null : $value;
             };
-
-            $ownerDetails = [
-                'name' => $ownerName,
-                'email' => $ownerEmail,
-                'phone' => $ownerPhone,
-            ];
-            if ($ownerEmail !== '' && filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
-                $existingOwner = User::query()->whereRaw('LOWER(email) = ?', [$ownerEmail])->first();
-                if ($existingOwner && $existingOwner->user_type !== 'school_owner') {
-                    $errors[] = 'Owner Email already belongs to a non-school-owner account. Use a school-owner account or another email.';
-                } elseif ($existingOwner && (in_array($existingOwner->status, ['suspended', 'banned'], true) || ($existingOwner->status === 'inactive' && ! $existingOwner->owner_invitation_pending))) {
-                    $errors[] = 'The selected school-owner account is inactive or restricted. Reactivate it before importing this school.';
-                }
-            }
 
             $locationAddress = implode(', ', array_filter([
                 $parish?->name,
@@ -446,7 +451,7 @@ class AdminSchoolImportController extends Controller
                     ->first();
 
                 if (! $curriculum) {
-                    $errors[] = 'Curriculum "'.$curriculumName.'" does not match an existing curriculum.';
+                    $warnings[] = 'Curriculum "'.$curriculumName.'" does not match an active FindUrSch curriculum and was left unassigned.';
                     continue;
                 }
 
@@ -474,6 +479,7 @@ class AdminSchoolImportController extends Controller
                 'school_type' => $typeName,
                 'owner' => $ownerDetails,
                 'errors' => array_values(array_unique($errors)),
+                'warnings' => array_values(array_unique($warnings)),
                 'ready' => $errors === [],
                 'data' => $data,
                 'curriculum_ids' => array_values(array_unique($curriculumIds)),
@@ -497,11 +503,13 @@ class AdminSchoolImportController extends Controller
     {
         $ready = count(array_filter($rows, fn ($row) => $row['ready']));
         $errors = count($rows) - $ready;
+        $warningRows = count(array_filter($rows, fn ($row) => ($row['warnings'] ?? []) !== []));
 
         return [
             'total_rows' => count($rows),
             'ready_rows' => $ready,
             'error_rows' => $errors,
+            'warning_rows' => $warningRows,
             'rows' => array_map(fn ($row) => [
                 'row_number' => $row['row_number'],
                 'school_name' => $row['school_name'],
@@ -510,15 +518,13 @@ class AdminSchoolImportController extends Controller
                 'subcounty' => $row['subcounty'],
                 'parish' => $row['parish'],
                 'school_type' => $row['school_type'],
-                'owner_name' => $row['owner']['name'],
-                'owner_email' => $row['owner']['email'],
-                'owner_account_action' => User::query()->whereRaw('LOWER(email) = ?', [$row['owner']['email']])->where('user_type', 'school_owner')->exists()
-                    ? 'Link existing account'
-                    : 'Create account and send invitation',
+                'owner_assignment' => 'Inactive unassigned system placeholder; no invitation will be sent.',
                 'errors' => $row['errors'],
+                'warnings' => $row['warnings'] ?? [],
                 'ready' => $row['ready'],
             ], array_slice($rows, 0, 40)),
             'more_rows' => max(0, count($rows) - 40),
         ];
     }
+
 }
