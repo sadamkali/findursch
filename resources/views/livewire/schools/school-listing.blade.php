@@ -338,6 +338,7 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
 <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
 </head>
 <body>
+<x-preloader />
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-bm" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 9h8M8 12h5"/></symbol>
