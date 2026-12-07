@@ -275,8 +275,8 @@ class AdminSchoolImportController extends Controller
             $existingSchoolKeys[(int) $existingSchool->district_id.'|'.mb_strtolower(trim((string) $existingSchool->name))] = true;
         }
 
-        // A deterministic placeholder account and its school record identify
-        // rows already committed by an earlier batch of this exact file.
+        // A deterministic, non-deliverable placeholder email marks each row
+        // committed by an earlier batch of this exact uploaded file.
         $ownerAccounts = app(SchoolOwnerAccountService::class);
         $importOwnersByEmail = collect();
 
