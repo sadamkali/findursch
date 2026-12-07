@@ -95,10 +95,20 @@ class AdminWorkspaceController extends Controller
                     'q' => ['sometimes', 'nullable', 'string', 'max:150'],
                     'status' => ['sometimes', 'nullable', 'in:active,pending,draft,suspended,rejected'],
                     'verification_status' => ['sometimes', 'nullable', 'in:unverified,pending,verified'],
+                    'type_id' => ['sometimes', 'nullable', 'integer', 'exists:school_types,id'],
+                    'region_id' => ['sometimes', 'nullable', 'integer', 'exists:regions,id'],
+                    'district_id' => ['sometimes', 'nullable', 'integer', 'exists:districts,id'],
+                    'ownership' => ['sometimes', 'nullable', 'string', 'max:100'],
+                    'boarding_type' => ['sometimes', 'nullable', 'in:boarding,day,mixed'],
+                    'gender_policy' => ['sometimes', 'nullable', 'in:boys,girls,mixed'],
+                    'admissions_open' => ['sometimes', 'nullable', 'boolean'],
+                    'featured' => ['sometimes', 'nullable', 'boolean'],
+                    'owner_assignment' => ['sometimes', 'nullable', 'in:assigned,unassigned'],
+                    'owner_status' => ['sometimes', 'nullable', 'in:active,inactive,suspended,banned'],
+                    'profile_quality' => ['sometimes', 'nullable', 'in:needs_details,complete'],
                     'page' => ['sometimes', 'integer', 'min:1'],
                     'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-                    'sort' => ['sometimes', 'in:name,created_at,status,id'],
-                    'direction' => ['sometimes', 'in:asc,desc'],
+                    'sort' => ['sometimes', 'in:newest,oldest,name,name_desc,updated,district,status,verification,featured'],
                 ]);
 
                 $query = School::query()->with([
@@ -118,32 +128,11 @@ class AdminWorkspaceController extends Controller
                     });
                 }
 
-                if (! empty($filters['status'])) {
-                    $query->where('status', $filters['status']);
-                }
-                if (! empty($filters['verification_status'])) {
-                    $query->where('verification_status', $filters['verification_status']);
-                }
-                if ($search !== '') {
-                    $query->where(function ($builder) use ($search) {
-                        $builder->where('name', 'ilike', '%'.$search.'%')
-                            ->orWhere('email', 'ilike', '%'.$search.'%')
-                            ->orWhere('phone', 'ilike', '%'.$search.'%');
-                    });
-                }
-
-                $sortColumns = [
-                    'name' => 'name',
-                    'created_at' => 'created_at',
-                    'status' => 'status',
-                    'id' => 'id',
-                ];
-                $sort = $sortColumns[$filters['sort'] ?? 'created_at'];
-                $direction = $filters['direction'] ?? 'desc';
+                $this->applySchoolDirectoryFilters($query, $filters);
+                $this->applySchoolDirectorySort($query, $filters['sort'] ?? 'newest');
                 $perPage = (int) ($filters['per_page'] ?? 25);
 
                 $paginator = $query
-                    ->orderBy($sort, $direction)
                     ->paginate($perPage)
                     ->appends($request->query());
 
@@ -383,6 +372,257 @@ class AdminWorkspaceController extends Controller
         return response()->json(['data' => $items]);
     }
 
+
+
+    public function bulkUpdateSchools(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve_verify,reject,suspend,restore,feature,unfeature'],
+            'ids' => ['sometimes', 'array', 'min:1', 'max:5000'],
+            'ids.*' => ['integer', 'distinct', 'exists:schools,id'],
+            'select_all_matching' => ['sometimes', 'boolean'],
+            'filters' => ['sometimes', 'array'],
+            'filters.q' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'filters.status' => ['sometimes', 'nullable', 'in:active,pending,draft,suspended,rejected'],
+            'filters.verification_status' => ['sometimes', 'nullable', 'in:unverified,pending,verified'],
+            'filters.type_id' => ['sometimes', 'nullable', 'integer', 'exists:school_types,id'],
+            'filters.region_id' => ['sometimes', 'nullable', 'integer', 'exists:regions,id'],
+            'filters.district_id' => ['sometimes', 'nullable', 'integer', 'exists:districts,id'],
+            'filters.ownership' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'filters.boarding_type' => ['sometimes', 'nullable', 'in:boarding,day,mixed'],
+            'filters.gender_policy' => ['sometimes', 'nullable', 'in:boys,girls,mixed'],
+            'filters.admissions_open' => ['sometimes', 'nullable', 'boolean'],
+            'filters.featured' => ['sometimes', 'nullable', 'boolean'],
+            'filters.owner_assignment' => ['sometimes', 'nullable', 'in:assigned,unassigned'],
+            'filters.owner_status' => ['sometimes', 'nullable', 'in:active,inactive,suspended,banned'],
+            'filters.profile_quality' => ['sometimes', 'nullable', 'in:needs_details,complete'],
+            'rejection_reason' => ['required_if:action,reject', 'nullable', 'string', 'max:2000'],
+        ]);
+
+        $action = $validated['action'];
+        $permission = match ($action) {
+            'approve_verify', 'reject' => 'admin.schools.approve',
+            'suspend', 'restore' => 'admin.schools.suspend',
+            'feature', 'unfeature' => 'admin.schools.feature',
+        };
+        $this->authorizeWorkspacePermission($request, $permission);
+
+        $selectAllMatching = $request->boolean('select_all_matching');
+        if (! $selectAllMatching && empty($validated['ids'])) {
+            throw ValidationException::withMessages([
+                'ids' => ['Select at least one school, or choose all matching records.'],
+            ]);
+        }
+        if ($action === 'reject' && blank($validated['rejection_reason'] ?? null)) {
+            throw ValidationException::withMessages([
+                'rejection_reason' => ['A reason is required when rejecting schools.'],
+            ]);
+        }
+
+        $query = School::query()->orderBy('id');
+        if ($selectAllMatching) {
+            $this->applySchoolDirectoryFilters($query, $validated['filters'] ?? []);
+            if ($query->count() > 5000) {
+                throw ValidationException::withMessages([
+                    'filters' => ['This bulk action matches more than 5,000 schools. Narrow the filters and try again.'],
+                ]);
+            }
+        } else {
+            $query->whereIn('id', $validated['ids']);
+        }
+
+        $schools = $query->get();
+        $updatedIds = [];
+
+        DB::transaction(function () use ($schools, $action, $validated, $request, &$updatedIds) {
+            foreach ($schools as $school) {
+                $changes = [];
+
+                switch ($action) {
+                    case 'approve_verify':
+                        if ($school->status !== 'active' || $school->verification_status !== 'verified') {
+                            $changes = [
+                                'status' => 'active',
+                                'verification_status' => 'verified',
+                                'verified_at' => now(),
+                                'verified_by' => $request->user()->id,
+                                'rejection_reason' => null,
+                            ];
+                        }
+                        break;
+
+                    case 'reject':
+                        if ($school->status !== 'rejected' || $school->rejection_reason !== $validated['rejection_reason']) {
+                            $changes = [
+                                'status' => 'rejected',
+                                'verification_status' => 'unverified',
+                                'verified_at' => null,
+                                'verified_by' => null,
+                                'rejection_reason' => $validated['rejection_reason'],
+                            ];
+                        }
+                        break;
+
+                    case 'suspend':
+                        if ($school->status === 'active') {
+                            $changes = ['status' => 'suspended'];
+                        }
+                        break;
+
+                    case 'restore':
+                        if ($school->status === 'suspended' && $school->verification_status === 'verified') {
+                            $changes = ['status' => 'active'];
+                        }
+                        break;
+
+                    case 'feature':
+                        if (! $school->is_featured) {
+                            $changes = ['is_featured' => true];
+                        }
+                        break;
+
+                    case 'unfeature':
+                        if ($school->is_featured) {
+                            $changes = ['is_featured' => false];
+                        }
+                        break;
+                }
+
+                if ($changes !== []) {
+                    // School uses Spatie LogsActivity, so each model save records
+                    // the changed listing, verification and featured fields.
+                    $school->forceFill($changes)->save();
+                    $updatedIds[] = $school->id;
+                }
+            }
+        });
+
+        return response()->json([
+            'message' => count($updatedIds).' school record(s) updated.',
+            'updated' => count($updatedIds),
+            'skipped' => max(0, $schools->count() - count($updatedIds)),
+            'updated_ids' => $updatedIds,
+        ]);
+    }
+
+    private function applySchoolDirectoryFilters($query, array $filters): void
+    {
+        $search = trim((string) ($filters['q'] ?? ''));
+        if ($search !== '') {
+            $query->where(function ($builder) use ($search) {
+                $builder->where('schools.name', 'ilike', '%'.$search.'%')
+                    ->orWhere('schools.email', 'ilike', '%'.$search.'%')
+                    ->orWhere('schools.phone', 'ilike', '%'.$search.'%')
+                    ->orWhere('schools.address', 'ilike', '%'.$search.'%')
+                    ->orWhere('schools.town', 'ilike', '%'.$search.'%')
+                    ->orWhereHas('owner', function ($owner) use ($search) {
+                        $owner->where('name', 'ilike', '%'.$search.'%')
+                            ->orWhere('email', 'ilike', '%'.$search.'%')
+                            ->orWhere('phone', 'ilike', '%'.$search.'%');
+                    })
+                    ->orWhereHas('district', fn ($district) => $district->where('name', 'ilike', '%'.$search.'%'))
+                    ->orWhereHas('type', fn ($type) => $type->where('name', 'ilike', '%'.$search.'%'));
+            });
+        }
+
+        foreach (['status', 'verification_status', 'type_id', 'district_id', 'boarding_type', 'gender_policy'] as $field) {
+            if (isset($filters[$field]) && $filters[$field] !== '') {
+                $query->where('schools.'.$field, $filters[$field]);
+            }
+        }
+
+        if (! empty($filters['region_id'])) {
+            $query->whereHas('district', fn ($district) => $district->where('region_id', $filters['region_id']));
+        }
+
+        if (! empty($filters['ownership'])) {
+            $query->whereRaw('LOWER(schools.ownership) = ?', [mb_strtolower(trim($filters['ownership']))]);
+        }
+
+        if (array_key_exists('admissions_open', $filters) && $filters['admissions_open'] !== null && $filters['admissions_open'] !== '') {
+            $query->where('schools.admissions_open', (bool) $filters['admissions_open']);
+        }
+
+        if (array_key_exists('featured', $filters) && $filters['featured'] !== null && $filters['featured'] !== '') {
+            $query->where('schools.is_featured', (bool) $filters['featured']);
+        }
+
+        $unassignedRole = SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE;
+        if (($filters['owner_assignment'] ?? null) === 'unassigned') {
+            $query->where(function ($builder) use ($unassignedRole) {
+                $builder->whereNull('schools.owner_id')
+                    ->orWhereHas('owner', fn ($owner) => $owner->where('school_role', $unassignedRole));
+            });
+        } elseif (($filters['owner_assignment'] ?? null) === 'assigned') {
+            $query->whereHas('owner', fn ($owner) => $owner->where(function ($role) use ($unassignedRole) {
+                $role->whereNull('school_role')->orWhere('school_role', '!=', $unassignedRole);
+            }));
+        }
+
+        if (! empty($filters['owner_status'])) {
+            $query->whereHas('owner', fn ($owner) => $owner
+                ->where('status', $filters['owner_status'])
+                ->where(function ($role) use ($unassignedRole) {
+                    $role->whereNull('school_role')->orWhere('school_role', '!=', $unassignedRole);
+                }));
+        }
+
+        if (($filters['profile_quality'] ?? null) === 'needs_details') {
+            $query->where(function ($profile) {
+                $profile->where(function ($contact) {
+                    $contact->where(fn ($field) => $field->whereNull('phone')->orWhere('phone', ''))
+                        ->where(fn ($field) => $field->whereNull('email')->orWhere('email', ''));
+                })->orWhere(function ($location) {
+                    $location->where(fn ($field) => $field->whereNull('address')->orWhere('address', ''))
+                        ->where(fn ($field) => $field->whereNull('town')->orWhere('town', ''));
+                })->orWhereNull('description')->orWhere('description', '');
+            });
+        } elseif (($filters['profile_quality'] ?? null) === 'complete') {
+            $query->whereNotNull('description')->where('description', '!=', '')
+                ->where(fn ($contact) => $contact->where(fn ($field) => $field->whereNotNull('phone')->where('phone', '!=', ''))
+                    ->orWhere(fn ($field) => $field->whereNotNull('email')->where('email', '!=', '')))
+                ->where(fn ($location) => $location->where(fn ($field) => $field->whereNotNull('address')->where('address', '!=', ''))
+                    ->orWhere(fn ($field) => $field->whereNotNull('town')->where('town', '!=', '')));
+        }
+    }
+
+    private function applySchoolDirectorySort($query, string $sort): void
+    {
+        switch ($sort) {
+            case 'oldest':
+                $query->orderBy('schools.created_at', 'asc');
+                break;
+            case 'name':
+                $query->orderBy('schools.name', 'asc');
+                break;
+            case 'name_desc':
+                $query->orderBy('schools.name', 'desc');
+                break;
+            case 'updated':
+                $query->orderBy('schools.updated_at', 'desc');
+                break;
+            case 'district':
+                $query->orderBy(\App\Models\District::query()
+                    ->select('name')
+                    ->whereColumn('districts.id', 'schools.district_id'), 'asc');
+                break;
+            case 'status':
+                $query->orderBy('schools.status', 'asc');
+                break;
+            case 'verification':
+                $query->orderBy('schools.verification_status', 'asc');
+                break;
+            case 'featured':
+                $query->orderBy('schools.is_featured', 'desc')->orderBy('schools.created_at', 'desc');
+                break;
+            case 'newest':
+            default:
+                $query->orderBy('schools.created_at', 'desc');
+                break;
+        }
+
+        $query->orderBy('schools.id', 'desc');
+    }
 
     public function schoolEditor(Request $request, int $id): JsonResponse
     {
