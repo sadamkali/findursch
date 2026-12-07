@@ -279,23 +279,15 @@ class AdminSchoolImportController extends Controller
         // rows already committed by an earlier batch of this exact file.
         $ownerAccounts = app(SchoolOwnerAccountService::class);
         $importOwnersByEmail = collect();
-        $importSchoolsByOwnerId = collect();
 
         if ($importFingerprint !== null) {
-            $candidateOwners = User::query()
+            // The reserved .invalid address is the durable per-row completion
+            // marker. Keep recognizing it even if an admin later reassigns the
+            // school-owner account or edits the imported school record.
+            $importOwnersByEmail = User::query()
                 ->where('email', 'like', 'unassigned+'.$importFingerprint.'.%@owners.findursch.invalid')
-                ->get(['id', 'email', 'user_type', 'school_role', 'district_id']);
-
-            $importOwnersByEmail = $candidateOwners
-                ->filter(fn (User $owner) => $ownerAccounts->isUnassigned($owner))
-                ->keyBy('email');
-
-            if ($importOwnersByEmail->isNotEmpty()) {
-                $importSchoolsByOwnerId = School::query()
-                    ->whereIn('owner_id', $importOwnersByEmail->pluck('id'))
-                    ->get(['owner_id', 'name', 'district_id'])
-                    ->keyBy('owner_id');
-            }
+                ->pluck('email')
+                ->flip();
         }
 
         foreach (array_slice($sheetRows, $headerIndex + 1, null, true) as $index => $cells) {
@@ -601,19 +593,9 @@ class AdminSchoolImportController extends Controller
             }
 
             $alreadyImported = false;
-            if ($district && $name !== '' && $importFingerprint !== null) {
+            if ($importFingerprint !== null) {
                 $ownerEmail = $ownerAccounts->importPlaceholderEmail($importFingerprint, $rowNumber);
-                $importOwner = $importOwnersByEmail->get($ownerEmail);
-                $importedSchool = $importOwner
-                    ? $importSchoolsByOwnerId->get((int) $importOwner->id)
-                    : null;
-                $existingSchoolKey = (int) $district->id.'|'.mb_strtolower($name);
-
-                // A linked school remains a completion marker after edits or
-                // reassignment. A matching directory record also covers rows
-                // whose system placeholder was replaced with a real owner.
-                $alreadyImported = $importOwner !== null
-                    && ($importedSchool !== null || isset($existingSchoolKeys[$existingSchoolKey]));
+                $alreadyImported = $importOwnersByEmail->has($ownerEmail);
             }
 
             if ($district && $name !== '') {
