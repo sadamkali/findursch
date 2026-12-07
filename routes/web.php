@@ -20,6 +20,7 @@ use App\Livewire\User\MyReviews;
 use App\Livewire\User\ProfileEdit;
 use App\Livewire\User\SavedSchools;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\PreloaderBaseImageController;
 use App\Http\Controllers\NewsletterSubscriptionController;
 use App\Http\Controllers\SchoolDirectoryController;
 use App\Http\Controllers\PageController;
@@ -38,6 +39,7 @@ $dashboardUrl = static fn (): string => rtrim((string) config('services.dashboar
 $accountDashboardUrl = static fn (): string => rtrim((string) config('services.dashboard.account_url', 'https://account.riotinvestments.space'), '/');
 
 // =============== PUBLIC WEBSITE ===============
+Route::get('/images/preloader/base.webp', PreloaderBaseImageController::class)->name('preloader.base');
 Route::get('/', HomePage::class)->name('home');
 Route::get('/schools', SchoolDirectoryController::class)->name('schools.index');
 Route::get('/schools/{school:slug}', SchoolDetail::class)->name('schools.show');
