@@ -98,12 +98,12 @@ html.fus-lock{overflow:hidden!important}
     <s style="--x:72%;--s:4px;--c:#2a7263;--d:3.8s;--t:3.7s"></s>
     <s style="--x:86%;--s:6px;--c:#ffb32b;--d:4.1s;--t:2.9s"></s>
    </div>
-   <div class="fus-logo" style="--m:url('{{ asset('images/preloader/base.webp') }}')" aria-hidden="true">
-    <img class="l-base" src="{{ asset('images/preloader/base.webp') }}" alt="" decoding="async">
-    <img class="l-bookl" src="{{ asset('images/preloader/bookl.webp') }}" alt="" decoding="async">
-    <img class="l-bookr" src="{{ asset('images/preloader/bookr.webp') }}" alt="" decoding="async">
-    <img class="l-tassel" src="{{ asset('images/preloader/tassel.webp') }}" alt="" decoding="async">
-    <img class="l-flag" src="{{ asset('images/preloader/flag.webp') }}" alt="" decoding="async">
+   <div class="fus-logo" style="--m:url('{{ asset('images/preloader/base.webp') }}?v=20261207-2')" aria-hidden="true">
+    <img class="l-base" src="{{ asset('images/preloader/base.webp') }}?v=20261207-2" alt="" decoding="async">
+    <img class="l-bookl" src="{{ asset('images/preloader/bookl.webp') }}?v=20261207-2" alt="" decoding="async">
+    <img class="l-bookr" src="{{ asset('images/preloader/bookr.webp') }}?v=20261207-2" alt="" decoding="async">
+    <img class="l-tassel" src="{{ asset('images/preloader/tassel.webp') }}?v=20261207-2" alt="" decoding="async">
+    <img class="l-flag" src="{{ asset('images/preloader/flag.webp') }}?v=20261207-2" alt="" decoding="async">
     <span class="fus-shine"></span>
    </div>
   </div>
