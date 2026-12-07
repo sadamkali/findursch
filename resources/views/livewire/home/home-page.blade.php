@@ -30,7 +30,7 @@
         }
     }
 
-@endphpp
+@endphp
 
 <div class="findursch-advanced-home">
 
