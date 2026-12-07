@@ -111,6 +111,7 @@
     <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
 </head>
 <body class="h-full bg-white text-gray-900 antialiased">
+    <x-preloader />
     <x-site-header />
 
     <main class="min-h-screen">

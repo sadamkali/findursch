@@ -78,6 +78,7 @@
     @livewireStyles
 </head>
 <body class="h-full antialiased">
+    <x-preloader />
 <div class="account-workspace" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
     <button type="button" class="account-workspace-backdrop" x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" aria-label="Close navigation"></button>
 
