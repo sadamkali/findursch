@@ -243,6 +243,8 @@ class DashboardAuthController extends Controller
                 'registration_choices' => $this->registrationChoices(),
                 'form_fields' => collect($config['fields'] ?? [])->where('enabled', true)->whereNotNull('registration_step')->sortBy('sort_order')->values(),
                 'option_lists' => $config['option_lists'] ?? [],
+                'registration_layout' => $config['registration_layout'] ?? [],
+                'hidden_registration_fields' => $config['hidden_registration_fields'] ?? [],
             ],
         ]);
     }
