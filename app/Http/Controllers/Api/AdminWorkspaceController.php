@@ -40,17 +40,29 @@ class AdminWorkspaceController extends Controller
                 'schools_verified' => School::query()->where('verification_status', 'verified')->count(),
                 'owners_total' => User::query()->where('user_type', 'school_owner')->where(function ($query) { $query->whereNull('school_role')->orWhere('school_role', '!=', SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE); })->count(),
                 'parents_total' => User::query()->where('user_type', 'parent')->count(),
-                'users_total' => User::query()->count(),
+                'users_total' => User::query()->where(function ($query) { $query->where('school_role', '!=', SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE)->orWhereNull('school_role'); })->count(),
                 'inquiries_new' => Inquiry::query()->where('status', 'new')->count(),
                 'reviews_pending' => Review::query()->where('status', 'pending')->count(),
                 'articles_published' => Article::query()->where('status', 'published')->count(),
                 'contact_messages_new' => DB::table('contact_messages')->where('status', 'new')->count(),
                 'recent_activity' => $activity,
                 'recent_schools' => School::query()
-                    ->with(['district:id,name', 'owner:id,name'])
+                    ->with(['district:id,name', 'owner:id,name,school_role'])
                     ->orderByDesc('created_at')
                     ->limit(6)
-                    ->get(['id', 'name', 'status', 'verification_status', 'district_id', 'owner_id', 'created_at']),
+                    ->get(['id', 'name', 'status', 'verification_status', 'district_id', 'owner_id', 'created_at'])
+                    ->map(function (School $school) {
+                        if ($school->owner) {
+                            $isSystemOwner = $school->owner->school_role === SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE;
+                            $school->owner->setAttribute('is_system_account', $isSystemOwner);
+
+                            if ($isSystemOwner) {
+                                $school->owner->setAttribute('name', 'Unassigned');
+                            }
+                        }
+
+                        return $school;
+                    }),
             ],
         ]);
     }
@@ -395,6 +407,17 @@ class AdminWorkspaceController extends Controller
             ])
             ->findOrFail($id);
 
+        if ($school->owner) {
+            $isSystemOwner = $school->owner->school_role === SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE;
+            $school->owner->setAttribute('is_system_account', $isSystemOwner);
+
+            if ($isSystemOwner) {
+                $school->owner->setAttribute('name', 'Unassigned');
+                $school->owner->setAttribute('email', null);
+                $school->owner->setAttribute('phone', null);
+            }
+        }
+
         $school->setAttribute('media_assets', collect(['logo', 'badge', 'cover', 'gallery'])
             ->flatMap(fn (string $collection) => $school->getMedia($collection)->map(fn ($media) => [
                 'id' => $media->id,
@@ -574,9 +597,7 @@ class AdminWorkspaceController extends Controller
             }
         });
 
-        return response()->json([
-            'message' => 'The complete school profile has been saved.',
-            'data' => $school->fresh([
+        $updatedSchool = $school->fresh([
                 'type:id,name',
                 'district:id,name,region_id',
                 'district.region:id,name',
@@ -584,7 +605,22 @@ class AdminWorkspaceController extends Controller
                 'owner:id,name,email,phone,school_role,status,owner_invitation_pending',
                 'curricula:id,name,slug,abbreviation,is_active',
                 'facilities:id,name,category',
-            ]),
+            ]);
+
+        if ($updatedSchool->owner) {
+            $isSystemOwner = $updatedSchool->owner->school_role === SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE;
+            $updatedSchool->owner->setAttribute('is_system_account', $isSystemOwner);
+
+            if ($isSystemOwner) {
+                $updatedSchool->owner->setAttribute('name', 'Unassigned');
+                $updatedSchool->owner->setAttribute('email', null);
+                $updatedSchool->owner->setAttribute('phone', null);
+            }
+        }
+
+        return response()->json([
+            'message' => 'The complete school profile has been saved.',
+            'data' => $updatedSchool,
         ]);
     }
 
@@ -1193,7 +1229,7 @@ class AdminWorkspaceController extends Controller
                 $data = $request->validate($rules);
                 abort_unless($data !== [], 422);
 
-                if ($user->is($request->user()) && (($data['status'] ?? 'active') !== 'active' || isset($data['account_type']))) {
+                if ($user->is($request->user()) && (($data['status'] ?? 'active') !== 'active')) {
                     throw ValidationException::withMessages(['status' => ['You cannot disable or downgrade your own administrator account.']]);
                 }
                 if ($user->hasRole('admin') && ($data['status'] ?? 'active') !== 'active') {
