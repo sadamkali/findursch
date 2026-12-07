@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -78,45 +79,7 @@ class AdminSchoolImportController extends Controller
         $chunkRows = array_slice($rows, $chunkOffset, $chunkSize);
         $ownerAccounts = app(SchoolOwnerAccountService::class);
 
-        $result = DB::transaction(function () use ($chunkRows, $fingerprint, $ownerAccounts): array {
-            $count = 0;
-            $alreadyImported = 0;
-            $placeholderRole = null;
-
-            foreach ($chunkRows as $row) {
-                if (! $row['ready']) {
-                    continue;
-                }
-
-                // A completed row from this exact file is skipped on retry.
-                // Its stable placeholder email makes the operation idempotent.
-                if ($row['already_imported'] ?? false) {
-                    $alreadyImported++;
-                    continue;
-                }
-
-                $placeholderRole ??= Role::findOrCreate('school_owner', 'web');
-                $ownerEmail = $ownerAccounts->importPlaceholderEmail($fingerprint, (int) $row['row_number']);
-                $owner = $ownerAccounts->createUnassigned(
-                    (int) $row['data']['district_id'],
-                    $ownerEmail,
-                    $placeholderRole
-                );
-
-                $school = School::query()->create([
-                    ...$row['data'],
-                    'owner_id' => $owner->id,
-                ]);
-
-                if ($row['curriculum_ids'] !== []) {
-                    $school->curricula()->sync($row['curriculum_ids']);
-                }
-
-                $count++;
-            }
-
-            return ['count' => $count, 'already_imported' => $alreadyImported];
-        });
+        $result = $this->persistImportChunk($chunkRows, $fingerprint, $ownerAccounts, $request);
 
         $processedRows = count($chunkRows);
         $nextOffset = $chunkOffset + $processedRows;
@@ -137,6 +100,196 @@ class AdminSchoolImportController extends Controller
                 'file_name' => $file->getClientOriginalName(),
             ],
         ]);
+    }
+
+
+    /**
+     * Persist a validated import batch with set-based database writes.
+     *
+     * The regular Eloquent create()/assignRole() path performs several round
+     * trips per school (placeholder lookup, user insert, role pivot, slug
+     * lookup, school insert and activity log). On the remote production
+     * database those per-row calls can exceed PHP's 30-second request limit.
+     * Bulk inserts keep the batch atomic while preserving the same account,
+     * school, curriculum and activity-log records.
+     *
+     * @return array{count:int, already_imported:int}
+     */
+    private function persistImportChunk(
+        array $chunkRows,
+        string $fingerprint,
+        SchoolOwnerAccountService $ownerAccounts,
+        Request $request
+    ): array {
+        return DB::transaction(function () use ($chunkRows, $fingerprint, $ownerAccounts, $request): array {
+            $alreadyImported = count(array_filter(
+                $chunkRows,
+                fn (array $row): bool => (bool) ($row['already_imported'] ?? false)
+            ));
+            $rowsToCreate = array_values(array_filter(
+                $chunkRows,
+                fn (array $row): bool => ($row['ready'] ?? false) && ! ($row['already_imported'] ?? false)
+            ));
+
+            if ($rowsToCreate === []) {
+                return ['count' => 0, 'already_imported' => $alreadyImported];
+            }
+
+            $timestamp = now();
+            $role = Role::findOrCreate('school_owner', 'web');
+            $ownerRows = [];
+            $ownerEmails = [];
+
+            foreach ($rowsToCreate as $row) {
+                $email = $ownerAccounts->importPlaceholderEmail($fingerprint, (int) $row['row_number']);
+                $ownerEmails[] = $email;
+                $ownerRows[] = [
+                    'name' => 'Unassigned School Owner',
+                    'email' => $email,
+                    'email_verified_at' => null,
+                    'password' => Hash::make(Str::random(64)),
+                    'user_type' => 'school_owner',
+                    'status' => 'inactive',
+                    'profile_photo' => null,
+                    'phone' => null,
+                    'district_id' => (int) $row['data']['district_id'],
+                    'last_login_at' => null,
+                    'school_role' => SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE,
+                    'owner_invitation_pending' => false,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ];
+            }
+
+            // Deterministic addresses are unique per source file and row.
+            // The earlier prepareRows() pass has already skipped committed rows.
+            DB::table('users')->insert($ownerRows);
+            $ownerIds = DB::table('users')
+                ->whereIn('email', $ownerEmails)
+                ->pluck('id', 'email');
+
+            if ($ownerIds->count() !== count($ownerEmails)) {
+                throw new \RuntimeException('The imported school-owner placeholders could not be mapped to their accounts.');
+            }
+
+            $rolePivots = [];
+            foreach ($ownerEmails as $email) {
+                $rolePivots[] = [
+                    'role_id' => $role->getKey(),
+                    'model_type' => (new User())->getMorphClass(),
+                    'model_id' => (int) $ownerIds->get($email),
+                ];
+            }
+            DB::table('model_has_roles')->insert($rolePivots);
+
+            // Load existing slugs once and reserve each slug as it is allocated,
+            // including other rows in this same batch.
+            $reservedSlugs = DB::table('schools')->pluck('slug')->flip()->all();
+            $schoolRows = [];
+            $schoolSlugs = [];
+            $curriculumLinksBySlug = [];
+
+            foreach ($rowsToCreate as $row) {
+                $data = $row['data'];
+                $slug = $this->uniqueImportSlug((string) $data['name'], $reservedSlugs);
+                $email = $ownerAccounts->importPlaceholderEmail($fingerprint, (int) $row['row_number']);
+
+                $schoolRows[] = array_merge($data, [
+                    'owner_id' => (int) $ownerIds->get($email),
+                    'slug' => $slug,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ]);
+                $schoolSlugs[] = $slug;
+                $curriculumLinksBySlug[$slug] = $row['curriculum_ids'] ?? [];
+            }
+
+            DB::table('schools')->insert($schoolRows);
+            $schoolIds = DB::table('schools')
+                ->whereIn('slug', $schoolSlugs)
+                ->pluck('id', 'slug');
+
+            if ($schoolIds->count() !== count($schoolSlugs)) {
+                throw new \RuntimeException('One or more imported school records could not be confirmed after insertion.');
+            }
+
+            $curriculumLinks = [];
+            foreach ($curriculumLinksBySlug as $slug => $curriculumIds) {
+                $schoolId = (int) $schoolIds->get($slug);
+                foreach ($curriculumIds as $curriculumId) {
+                    $curriculumLinks[] = [
+                        'school_id' => $schoolId,
+                        'curriculum_id' => (int) $curriculumId,
+                    ];
+                }
+            }
+
+            if ($curriculumLinks !== []) {
+                DB::table('school_curriculum')->insert($curriculumLinks);
+            }
+
+            // Keep the audit trail produced by School's LogsActivity trait,
+            // but write it in one statement instead of one statement per row.
+            if (config('activitylog.enabled', true)) {
+                $causer = $request->user();
+                $causerType = $causer?->getMorphClass();
+                $causerId = $causer?->getKey();
+                $subjectType = (new School())->getMorphClass();
+                $batchUuid = (string) Str::uuid();
+                $activityRows = [];
+
+                foreach ($rowsToCreate as $index => $row) {
+                    $activityRows[] = [
+                        'log_name' => config('activitylog.default_log_name', 'default'),
+                        'description' => 'created',
+                        'subject_type' => $subjectType,
+                        'subject_id' => (int) $schoolIds->get($schoolSlugs[$index]),
+                        'event' => 'created',
+                        'causer_type' => $causerType,
+                        'causer_id' => $causerId,
+                        'properties' => json_encode([
+                            'attributes' => [
+                                'name' => $row['data']['name'],
+                                'status' => $row['data']['status'],
+                                'verification_status' => $row['data']['verification_status'],
+                                'is_featured' => (bool) $row['data']['is_featured'],
+                            ],
+                        ], JSON_THROW_ON_ERROR),
+                        'batch_uuid' => $batchUuid,
+                        'created_at' => $timestamp,
+                        'updated_at' => $timestamp,
+                    ];
+                }
+
+                DB::connection(config('activitylog.database_connection'))
+                    ->table(config('activitylog.table_name', 'activity_log'))
+                    ->insert($activityRows);
+            }
+
+            return ['count' => count($rowsToCreate), 'already_imported' => $alreadyImported];
+        });
+    }
+
+    /**
+     * Match Spatie's slug behavior while avoiding one existence query per school.
+     *
+     * @param array<string, mixed> $reservedSlugs
+     */
+    private function uniqueImportSlug(string $name, array &$reservedSlugs): string
+    {
+        $base = Str::slug($name);
+        $base = $base !== '' ? mb_substr($base, 0, 280) : 'school';
+        $candidate = $base;
+        $suffix = 1;
+
+        while (isset($reservedSlugs[$candidate])) {
+            $ending = '-'.$suffix++;
+            $candidate = mb_substr($base, 0, 280 - mb_strlen($ending)).$ending;
+        }
+
+        $reservedSlugs[$candidate] = true;
+
+        return $candidate;
     }
 
     private function fileFingerprint(UploadedFile $file): string
