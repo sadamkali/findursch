@@ -762,3 +762,157 @@ if (document.readyState === 'loading') {
 } else {
     initializeFindUrSchContextualTooltips();
 }
+
+
+/**
+ * A persistent help entry point for public and signed-in account screens.
+ * The contextual tooltip above explains individual controls; this panel makes
+ * that guidance discoverable on touch devices and for first-time visitors.
+ */
+function initializeFindUrSchHelpCentre() {
+    if (document.documentElement.dataset.findurschHelpCentreInstalled === 'true' || !document.body) return;
+    document.documentElement.dataset.findurschHelpCentreInstalled = 'true';
+
+    const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [data-help]';
+    const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
+    const uiSelector = '.findursch-help-centre, .findursch-context-tooltip';
+
+    function controlName(element) {
+        const aria = clean(element.getAttribute('aria-label'));
+        if (aria) return aria;
+        const labels = element.labels ? Array.from(element.labels).map(label => clean(label.textContent)).filter(Boolean) : [];
+        if (labels.length) return labels.join(' ');
+        const parent = element.closest('label');
+        if (parent) {
+            const clone = parent.cloneNode(true);
+            clone.querySelectorAll('input, select, textarea, button').forEach(child => child.remove());
+            const label = clean(clone.textContent);
+            if (label) return label;
+        }
+        return clean(element.getAttribute('placeholder') || (element.tagName === 'INPUT' ? element.value : '') || element.textContent);
+    }
+
+    function explanation(element) {
+        const explicit = clean(element.dataset.help || element.getAttribute('aria-description') || element.title);
+        if (explicit) return explicit;
+        const name = controlName(element);
+        if (!name) return '';
+        const tag = element.tagName.toLowerCase();
+        const type = tag === 'input' ? element.type : '';
+        if (type === 'file') return 'Choose a file from your device. Check the accepted formats and file-size limit shown nearby.';
+        if (type === 'checkbox' || type === 'radio') return 'Select this option to ' + name.toLowerCase().replace(/[.!?]+$/g, '') + '.';
+        if (tag === 'select') return 'Choose the option that best matches ' + name.toLowerCase() + '.';
+        if (tag === 'textarea') return 'Enter ' + name.toLowerCase() + ' here. Follow the field guidance and character limit shown nearby.';
+        if (tag === 'input') return 'Enter ' + name.toLowerCase() + ' here. Follow the expected format and required-field guidance.';
+        const value = name.toLowerCase().replace(/[.…]+$/g, '').trim();
+        if (/^(search|find)/.test(value)) return 'Search using the text entered here. Clear the field to return to the full list.';
+        if (/^(save|update|apply|submit)/.test(value)) return 'Review the information entered in this form, then use this action to save the changes.';
+        if (/^(add|create|new)/.test(value)) return 'Open the form to add a new item. Complete required fields before saving.';
+        if (/^(edit|manage)/.test(value)) return 'Open the editing workspace to review and update this record.';
+        if (/^(delete|remove)/.test(value)) return 'Remove the selected item. Check the record before confirming.';
+        if (/^(send|publish|post)/.test(value)) return 'Review the content and recipients or publication settings before sending or publishing.';
+        if (tag === 'a') return 'Open ' + name + ' to view that page or resource.';
+        return 'Use this control to ' + name.charAt(0).toLowerCase() + name.slice(1).replace(/[.!?]+$/g, '') + '.';
+    }
+
+    function pageSummary() {
+        const title = clean(document.querySelector('main h1')?.textContent || document.querySelector('h1')?.textContent || document.title || 'this page');
+        const lower = title.toLowerCase();
+        if (lower.includes('saved school')) return 'Use this page to review schools you have saved. Open a school to see its profile, or remove it from your saved list when it is no longer relevant.';
+        if (lower.includes('enquir')) return 'Review your school enquiries and their responses. Open an enquiry to see the message history and any next steps.';
+        if (lower.includes('review')) return 'Review the feedback you have submitted. Check each school and review status before making changes.';
+        if (lower.includes('profile')) return 'Keep your account details accurate. Update your contact information and save your changes before leaving the page.';
+        if (lower.includes('school')) return 'Use this page to find, review or manage school information. Check the school name and location before submitting changes.';
+        return 'Use the links, forms and actions on this page to complete the task. Each visible control can show a short explanation of what it does.';
+    }
+
+    const panel = document.createElement('section');
+    panel.className = 'findursch-help-centre';
+    panel.hidden = true;
+    panel.setAttribute('aria-label', 'FindUrSch help centre');
+    panel.innerHTML = '<header class="findursch-help-centre__head"><div><span class="findursch-help-centre__eyebrow">FINDURSCH HELP CENTRE</span><h2>How to use this page</h2><p class="findursch-help-centre__summary"></p></div><button type="button" class="findursch-help-centre__close" aria-label="Close help">×</button></header><div class="findursch-help-centre__body"><div class="findursch-help-centre__quick"><b>Quick guide</b><span>Hover over a control on a computer, or tap/focus it on a phone or keyboard, to see its explanation. Choose an item below to jump to its control.</span></div><div class="findursch-help-centre__items"></div><p class="findursch-help-centre__note">The actions available depend on your account permissions and the status of each record.</p></div>';
+    document.body.appendChild(panel);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'findursch-help-centre__launcher';
+    button.setAttribute('aria-label', 'Open FindUrSch help centre');
+    button.setAttribute('aria-controls', 'findursch-help-centre-panel');
+    button.setAttribute('aria-expanded', 'false');
+    button.textContent = '?  Help';
+    panel.id = 'findursch-help-centre-panel';
+    document.body.appendChild(button);
+
+    const summary = panel.querySelector('.findursch-help-centre__summary');
+    const items = panel.querySelector('.findursch-help-centre__items');
+
+    function renderItems() {
+        const seen = new Set();
+        const found = [];
+        document.querySelectorAll(selector).forEach(element => {
+            if (!(element instanceof HTMLElement) || element.closest(uiSelector)) return;
+            if (element instanceof HTMLInputElement && ['hidden', 'submit', 'reset'].includes(element.type)) return;
+            const rect = element.getBoundingClientRect();
+            if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > window.innerHeight * 2) return;
+            const name = controlName(element);
+            const text = explanation(element);
+            if (!name || !text) return;
+            const key = (name + '|' + text).toLowerCase();
+            if (seen.has(key)) return;
+            seen.add(key);
+            found.push({ element, name, text });
+        });
+        items.replaceChildren();
+        if (!found.length) {
+            const empty = document.createElement('p');
+            empty.className = 'findursch-help-centre__empty';
+            empty.textContent = 'No visible controls were found on this page. Open an account section to see its item-by-item guidance.';
+            items.appendChild(empty);
+            return;
+        }
+        found.slice(0, 24).forEach(item => {
+            const entry = document.createElement('button');
+            entry.type = 'button';
+            entry.className = 'findursch-help-centre__item';
+            const name = document.createElement('b');
+            name.textContent = item.name;
+            const text = document.createElement('span');
+            text.textContent = item.text;
+            entry.append(name, text);
+            entry.addEventListener('click', () => {
+                panel.hidden = true;
+                button.setAttribute('aria-expanded', 'false');
+                item.element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (typeof item.element.focus === 'function') item.element.focus({ preventScroll: true });
+            });
+            items.appendChild(entry);
+        });
+    }
+
+    function close() {
+        panel.hidden = true;
+        button.setAttribute('aria-expanded', 'false');
+    }
+
+    button.addEventListener('click', () => {
+        const open = panel.hidden;
+        if (open) {
+            const title = clean(document.querySelector('main h1')?.textContent || document.querySelector('h1')?.textContent || document.title || 'this page');
+            panel.querySelector('h2').textContent = 'How to use ' + title;
+            summary.textContent = pageSummary();
+            renderItems();
+        }
+        panel.hidden = !open;
+        button.setAttribute('aria-expanded', String(open));
+    });
+    panel.querySelector('.findursch-help-centre__close').addEventListener('click', close);
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') close();
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeFindUrSchHelpCentre, { once: true });
+} else {
+    initializeFindUrSchHelpCentre();
+}
