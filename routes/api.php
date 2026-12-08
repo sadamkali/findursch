@@ -88,6 +88,10 @@ Route::middleware(['auth:sanctum'])
         Route::post('/template-access/sign-out-others', [AdminTemplateController::class, 'signOutOthers']);
         Route::get('/{resource}', [AdminWorkspaceController::class, 'index'])
             ->whereIn('resource', ['schools', 'verification', 'owners', 'parents', 'enquiries', 'reviews', 'articles', 'article-categories', 'events', 'scholarships', 'school-news', 'jobs', 'advertisements', 'settings', 'plans', 'subscriptions', 'payments', 'activity', 'contacts', 'locations']);
+        Route::post('/events', [AdminWorkspaceController::class, 'storeSchoolPost'])->defaults('resource', 'events');
+        Route::post('/scholarships', [AdminWorkspaceController::class, 'storeSchoolPost'])->defaults('resource', 'scholarships');
+        Route::post('/school-news', [AdminWorkspaceController::class, 'storeSchoolPost'])->defaults('resource', 'school-news');
+        Route::post('/plans', [AdminWorkspaceController::class, 'storePlan']);
         Route::post('/articles', [AdminWorkspaceController::class, 'storeArticle']);
         Route::post('/jobs', [AdminWorkspaceController::class, 'storeJob']);
         Route::post('/owners/{id}/password', [AdminWorkspaceController::class, 'setOwnerPassword'])->whereNumber('id');
