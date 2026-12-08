@@ -1616,7 +1616,6 @@ class AdminWorkspaceController extends Controller
                 };
                 $post = SchoolPost::query()->where('type', $postType)->findOrFail($id);
                 $data = $request->validate([
-                    'school_id' => ['sometimes', 'required', 'integer', 'exists:schools,id'],
                     'title' => ['sometimes', 'required', 'string', 'min:2', 'max:255'],
                     'description' => ['sometimes', 'required', 'string', 'max:20000'],
                     'venue' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -1630,6 +1629,14 @@ class AdminWorkspaceController extends Controller
                     'published_at' => ['sometimes', 'nullable', 'date'],
                 ]);
                 abort_unless($data !== [], 422);
+
+                $startsAt = array_key_exists('starts_at', $data) ? $data['starts_at'] : $post->starts_at;
+                $endsAt = array_key_exists('ends_at', $data) ? $data['ends_at'] : $post->ends_at;
+                if (filled($startsAt) && filled($endsAt) && strtotime((string) $endsAt) < strtotime((string) $startsAt)) {
+                    throw ValidationException::withMessages([
+                        'ends_at' => ['The event end date must be on or after the start date.'],
+                    ]);
+                }
 
                 if (in_array($data['status'] ?? null, ['approved', 'published'], true) && ! $post->published_at) {
                     $data['published_at'] = $data['published_at'] ?? now();
