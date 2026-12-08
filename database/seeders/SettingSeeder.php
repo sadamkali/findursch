@@ -35,7 +35,7 @@ class SettingSeeder extends Seeder
             ['key' => 'accent_color', 'value' => '#f0b030', 'type' => 'string', 'group' => 'branding', 'label' => 'Accent Color'],
             ['key' => 'success_color', 'value' => '#10B981', 'type' => 'string', 'group' => 'branding', 'label' => 'Success Color'],
             ['key' => 'danger_color', 'value' => '#EF4444', 'type' => 'string', 'group' => 'branding', 'label' => 'Danger Color'],
-            ['key' => 'font_display', 'value' => 'DM Serif Display', 'type' => 'string', 'group' => 'branding', 'label' => 'Display Font'],
+            ['key' => 'font_display', 'value' => 'Plus Jakarta Sans', 'type' => 'string', 'group' => 'branding', 'label' => 'Display Font'],
             ['key' => 'font_body', 'value' => 'Inter', 'type' => 'string', 'group' => 'branding', 'label' => 'Body Font'],
 
             // SEO

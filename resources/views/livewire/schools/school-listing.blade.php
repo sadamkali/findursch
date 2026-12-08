@@ -5,14 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Find a school in Uganda — FindURSCH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@900&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <style>
 /* ---------- TOKENS (shared by every page) ---------- */
 :root{
   --brand:#0c5a49; --brand-dk:#083f33; --brand-xdk:#052a22;
   --accent:#f0b030; --accent-dk:#d99a1a;
   --tint:#f1f6f3; --line:#e4e8e6; --ink:#1b2420; --mute:#5d6b65;
-  --serif:'Playfair Display',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
+  --serif:'Plus Jakarta Sans',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
   --r:10px; --gap:24px; --wrap:1280px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -336,6 +335,7 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
 </style>
 <link rel="stylesheet" href="{{ asset('css/site-header.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
+<link rel="stylesheet" href="{{ asset('css/findursch-typography.css') }}?v=20261208-1">
 </head>
 <body>
 <x-preloader />

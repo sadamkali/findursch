@@ -46,8 +46,8 @@
         $siteFooterCopyright = $siteSettings['site_footer_copyright_text'] ?? '';
         $sitePrimaryColor = is_string($siteSettings['primary_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $siteSettings['primary_color']) ? $siteSettings['primary_color'] : '#0c5a49';
         $siteAccentColor = is_string($siteSettings['accent_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $siteSettings['accent_color']) ? $siteSettings['accent_color'] : '#f0b030';
-        $siteDisplayFont = in_array($siteSettings['font_display'] ?? '', ['Playfair Display', 'DM Serif Display'], true) ? $siteSettings['font_display'] : 'Playfair Display';
-        $siteBodyFont = in_array($siteSettings['font_body'] ?? '', ['Inter', 'system-ui'], true) ? $siteSettings['font_body'] : 'Inter';
+        $siteDisplayFont = in_array($siteSettings['font_display'] ?? '', ['Plus Jakarta Sans'], true) ? $siteSettings['font_display'] : 'Plus Jakarta Sans';
+        $siteBodyFont = in_array($siteSettings['font_body'] ?? '', ['Inter'], true) ? $siteSettings['font_body'] : 'Inter';
     @endphp
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -64,8 +64,6 @@
     @endif
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Nunito:wght@900&family=Playfair+Display:wght@600;700;display=swap" rel="stylesheet">
-
     <link rel="icon" href="{{ $siteFaviconUrl }}" onerror="this.onerror=null;this.href='{{ asset('brand/findursch-icon.png') }}';">
     <link rel="apple-touch-icon" href="{{ $siteAppleTouchIconUrl }}" onerror="this.onerror=null;this.href='{{ asset('brand/apple-touch-icon.png') }}';">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -109,6 +107,7 @@
     <link rel="stylesheet" href="{{ asset('css/school-tile-cards.css') }}?v=3">
     <link rel="stylesheet" href="{{ asset('css/site-header.css') }}?v=1">
     <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
+<link rel="stylesheet" href="{{ asset('css/findursch-typography.css') }}?v=20261208-1">
 </head>
 <body class="h-full bg-white text-gray-900 antialiased">
     <x-preloader />

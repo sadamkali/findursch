@@ -66,13 +66,6 @@
         @filamentStyles
 
         {{ filament()->getTheme()->getHtml() }}
-        {{ filament()->getFontPreloadHtml() }}
-        {{ filament()->getMonoFontPreloadHtml() }}
-        {{ filament()->getSerifFontPreloadHtml() }}
-        {{ filament()->getFontHtml() }}
-        {{ filament()->getMonoFontHtml() }}
-        {{ filament()->getSerifFontHtml() }}
-
         <style>
             :root {
                 --font-family: '{!! filament()->getFontFamily() !!}';
@@ -122,7 +115,8 @@
         @endif
 
         {{ \Filament\Support\Facades\FilamentView::renderHook(\Filament\View\PanelsRenderHook::HEAD_END, scopes: $renderHookScopes) }}
-    </head>
+    <link rel="stylesheet" href="{{ asset('css/findursch-typography.css') }}?v=20261208-1">
+</head>
 
     <body
         {{

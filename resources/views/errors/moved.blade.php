@@ -7,7 +7,6 @@
 <meta name="robots" content="noindex">
 <meta name="description" content="This page has a new address. We will take you there, or you can search for what you need.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
 <style>
 /* ---------- TOKENS (shared by every page) ---------- */
 :root{
@@ -15,7 +14,7 @@
   --accent:#f0b030; --accent-dk:#d99a1a; --wa:#1fa855;
   --tint:#f1f6f3; --line:#e4e8e6; --ink:#1b2420; --mute:#5d6b65;
   --on-dark:#e2eee9; --danger:#b3261e; --danger-bg:#fbe9e7;
-  --serif:'Playfair Display',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
+  --serif:'Plus Jakarta Sans',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
   --r:10px; --gap:24px; --wrap:1280px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -152,6 +151,7 @@ details.faq{border:1px solid var(--line);border-radius:var(--r);background:#fff;
 @media (prefers-reduced-motion:reduce){.art *,.er-code span,.pl a{animation:none!important;transition:none!important}.cd .fg{animation:none!important}}
 @media(max-width:900px){.er-in{grid-template-columns:minmax(0,1fr);gap:4px}.er-art{order:-1}.art{max-width:380px}.pl{grid-template-columns:1fr 1fr}.er-tech dl{grid-template-columns:100px 1fr}}
 @media(max-width:560px){.pl{grid-template-columns:1fr}.er-act .btn{flex:1 1 100%}.er-search{flex-direction:column}.er-search .btn{width:100%}.cd{flex-direction:column;text-align:center}}</style>
+<link rel="stylesheet" href="{{ asset('css/findursch-typography.css') }}?v=20261208-1">
 </head>
 <body>
 @include('errors.partials.header')

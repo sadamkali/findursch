@@ -137,7 +137,7 @@ class AdminTemplateController extends Controller
             'dashboard_favicon' => 'https://pub-6c31260540c84b1ba11ed7196e3b29b9.r2.dev/site-media/branding/site_favicon/b3a07092-d41b-44ba-9ba6-86243efcc20b.png',
             'primary_color' => '#0c5a49',
             'accent_color' => '#f0b030',
-            'font_display' => 'Playfair Display',
+            'font_display' => 'Plus Jakarta Sans',
             'font_body' => 'Inter',
 
             // Search and social previews.
@@ -438,8 +438,8 @@ class AdminTemplateController extends Controller
                     'homepage_hero_image_url',
                     'facebook_url', 'twitter_url', 'instagram_url', 'youtube_url' => ['nullable', 'url', 'max:2048'],
                     'primary_color', 'accent_color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-                    'font_display' => ['required', 'in:Playfair Display,DM Serif Display'],
-                    'font_body' => ['required', 'in:Inter,system-ui'],
+                    'font_display' => ['required', 'in:Plus Jakarta Sans'],
+                    'font_body' => ['required', 'in:Inter'],
                     'admin_session_timeout_minutes' => ['required', 'integer', 'in:30,120,480'],
                     'admin_min_password_length' => ['required', 'integer', 'in:8,10,12'],
                     default => ['nullable', 'string', 'max:2000'],

@@ -1,6 +1,6 @@
 <style id="fus-preloader-css">
 html.fus-lock{overflow:hidden!important}
-#fus-preloader{--g:#0c5a49;--g2:#2a7263;--gold:#ffb32b;--w:clamp(150px,min(54vw,calc((100vh - 110px)/1.5)),340px);position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);font-family:"Poppins","Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+#fus-preloader{--g:#0c5a49;--g2:#2a7263;--gold:#ffb32b;--w:clamp(150px,min(54vw,calc((100vh - 110px)/1.5)),340px);position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);font-family:var(--fd-font-body, "Inter",system-ui,sans-serif);-webkit-font-smoothing:antialiased}
 #fus-preloader *{box-sizing:border-box}
 @supports (height:100svh){#fus-preloader{--w:clamp(150px,min(54vw,calc((100svh - 110px)/1.5)),340px)}}
 #fus-preloader.fus-done{pointer-events:none}

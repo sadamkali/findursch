@@ -39,8 +39,8 @@
         ->pluck('value', 'key');
     $accountPrimaryColor = is_string($accountThemeSettings['primary_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $accountThemeSettings['primary_color']) ? $accountThemeSettings['primary_color'] : '#0c5a49';
     $accountAccentColor = is_string($accountThemeSettings['accent_color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $accountThemeSettings['accent_color']) ? $accountThemeSettings['accent_color'] : '#f0b030';
-    $accountDisplayFont = in_array($accountThemeSettings['font_display'] ?? '', ['Playfair Display', 'DM Serif Display'], true) ? $accountThemeSettings['font_display'] : 'Playfair Display';
-    $accountBodyFont = in_array($accountThemeSettings['font_body'] ?? '', ['Inter', 'system-ui'], true) ? $accountThemeSettings['font_body'] : 'Inter';
+    $accountDisplayFont = in_array($accountThemeSettings['font_display'] ?? '', ['Plus Jakarta Sans'], true) ? $accountThemeSettings['font_display'] : 'Plus Jakarta Sans';
+    $accountBodyFont = in_array($accountThemeSettings['font_body'] ?? '', ['Inter'], true) ? $accountThemeSettings['font_body'] : 'Inter';
 @endphp
 <!DOCTYPE html>
 <html lang="en" class="h-full">
@@ -55,7 +55,6 @@
     <link rel="icon" type="image/png" href="{{ asset('brand/findursch-icon.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Nunito:wght@900&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <style>
         :root {
             --brand: {{ $accountPrimaryColor }};
@@ -76,6 +75,7 @@
     <link rel="stylesheet" href="{{ asset('css/parent-account.css') }}?v=1">
     <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
     @livewireStyles
+<link rel="stylesheet" href="{{ asset('css/findursch-typography.css') }}?v=20261208-1">
 </head>
 <body class="h-full antialiased">
     <x-preloader />
