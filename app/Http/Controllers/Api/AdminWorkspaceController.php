@@ -1721,6 +1721,32 @@ class AdminWorkspaceController extends Controller
         ], 201);
     }
 
+    public function postSchoolOptions(Request $request, string $resource): JsonResponse
+    {
+        $permission = match ($resource) {
+            'events' => 'admin.content.events',
+            'scholarships' => 'admin.content.scholarships',
+            'school-news' => 'admin.content.approve',
+            default => abort(404),
+        };
+        $this->authorizeWorkspacePermission($request, $permission);
+
+        $filters = $request->validate([
+            'q' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $schools = School::query()
+            ->where('status', 'active')
+            ->when(filled($filters['q'] ?? null), fn ($query) => $query->where('name', 'ilike', '%'.trim($filters['q']).'%'))
+            ->orderBy('name')
+            ->limit((int) ($filters['per_page'] ?? 100))
+            ->get(['id', 'name', 'district_id'])
+            ->load('district:id,name');
+
+        return response()->json(['data' => $schools]);
+    }
+
     public function storeSchoolPost(Request $request, string $resource): JsonResponse
     {
         $permission = match ($resource) {
