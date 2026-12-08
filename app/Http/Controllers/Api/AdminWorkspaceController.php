@@ -327,8 +327,9 @@ class AdminWorkspaceController extends Controller
                     ->orderByDesc('subscriptions.created_at')
                     ->limit(100)
                     ->get([
-                        'subscriptions.id', 'subscriptions.start_date', 'subscriptions.end_date',
-                        'subscriptions.status', 'subscriptions.auto_renew', 'subscriptions.created_at',
+                        'subscriptions.id', 'subscriptions.school_id', 'subscriptions.plan_id',
+                        'subscriptions.start_date', 'subscriptions.end_date', 'subscriptions.status',
+                        'subscriptions.auto_renew', 'subscriptions.created_at',
                         'schools.name as school_name', 'plans.name as plan_name', 'plans.price as plan_price',
                     ]);
                 break;
@@ -1383,6 +1384,7 @@ class AdminWorkspaceController extends Controller
                 'advertisements' => 'admin.ads.manage',
                 'settings' => 'admin.system.edit_site_settings',
                 'plans' => 'admin.billing.edit_plans',
+                'subscriptions' => 'admin.billing.change_plan',
                 'contacts' => 'admin.enquiries.reply',
                 default => 'admin.schools.view',
             };
@@ -1652,6 +1654,43 @@ class AdminWorkspaceController extends Controller
                 ]);
                 abort_unless($updated > 0, 404);
                 return response()->json(['message' => 'Setting saved.']);
+
+            case 'subscriptions':
+                $subscription = DB::table('subscriptions')->where('id', $id)->first();
+                abort_unless($subscription, 404);
+                $data = $request->validate([
+                    'plan_id' => ['sometimes', 'required', 'integer', 'exists:plans,id'],
+                    'start_date' => ['sometimes', 'required', 'date'],
+                    'end_date' => ['sometimes', 'required', 'date'],
+                    'status' => ['sometimes', 'in:active,expired,cancelled,pending'],
+                    'auto_renew' => ['sometimes', 'boolean'],
+                ]);
+                abort_unless($data !== [], 422);
+
+                $startDate = $data['start_date'] ?? $subscription->start_date;
+                $endDate = $data['end_date'] ?? $subscription->end_date;
+                if (strtotime((string) $endDate) < strtotime((string) $startDate)) {
+                    throw ValidationException::withMessages([
+                        'end_date' => ['The subscription end date must be on or after its start date.'],
+                    ]);
+                }
+
+                $data['updated_at'] = now();
+                DB::table('subscriptions')->where('id', $id)->update($data);
+
+                return response()->json([
+                    'message' => 'Subscription updated. Payment records were not changed.',
+                    'data' => DB::table('subscriptions')
+                        ->leftJoin('schools', 'schools.id', '=', 'subscriptions.school_id')
+                        ->leftJoin('plans', 'plans.id', '=', 'subscriptions.plan_id')
+                        ->where('subscriptions.id', $id)
+                        ->first([
+                            'subscriptions.id', 'subscriptions.school_id', 'subscriptions.plan_id',
+                            'subscriptions.start_date', 'subscriptions.end_date', 'subscriptions.status',
+                            'subscriptions.auto_renew', 'subscriptions.created_at',
+                            'schools.name as school_name', 'plans.name as plan_name', 'plans.price as plan_price',
+                        ]),
+                ]);
 
             case 'plans':
                 $data = $request->validate([
