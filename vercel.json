@@ -9,10 +9,92 @@
   },
   "rewrites": [
     {
+      "source": "/css/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/css/:path*"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/images/:path*"
+    },
+    {
+      "source": "/brand/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/brand/:path*"
+    },
+    {
+      "source": "/js/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/js/:path*"
+    },
+    {
+      "source": "/fonts/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/fonts/:path*"
+    },
+    {
+      "source": "/vendor/livewire/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/vendor/livewire/:path*"
+    },
+    {
+      "source": "/build/assets/:path*",
+      "destination": "https://static.findursch.riotinvestments.space/build/assets/:path*"
+    },
+    {
+      "source": "/favicon.ico",
+      "destination": "https://static.findursch.riotinvestments.space/favicon.ico"
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "backend-laravel"
       }
+    }
+  ],
+  "headers": [
+    {
+      "source": "/css/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/images/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/brand/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/js/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/fonts/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/vendor/livewire/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/build/assets/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/favicon.ico",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
     }
   ]
 }
