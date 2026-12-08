@@ -41,6 +41,7 @@ Route::middleware(['auth:sanctum'])
         Route::get('/school-editor-options', [AdminWorkspaceController::class, 'schoolEditorOptions']);
         Route::get('/school-owner-options', [AdminWorkspaceController::class, 'schoolOwnerOptions']);
         Route::post('/schools', [AdminWorkspaceController::class, 'createSchool']);
+        Route::post('/schools/bulk', [AdminWorkspaceController::class, 'bulkUpdateSchools']);
         Route::get('/schools/{id}/editor', [AdminWorkspaceController::class, 'schoolEditor'])->whereNumber('id');
         Route::patch('/schools/{id}/editor', [AdminWorkspaceController::class, 'updateSchoolEditor'])->whereNumber('id');
         Route::patch('/schools/{id}/owner-profile', [AdminWorkspaceController::class, 'updateSchoolOwnerProfile'])->whereNumber('id');
