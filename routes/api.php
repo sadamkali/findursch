@@ -101,7 +101,7 @@ Route::middleware(['auth:sanctum'])
         Route::post('/owners/{id}/invitation', [AdminWorkspaceController::class, 'resendOwnerInvitation'])->whereNumber('id');
         Route::post('/advertisements', [AdminWorkspaceController::class, 'storeAdvertisement']);
         Route::patch('/{resource}/{id}', [AdminWorkspaceController::class, 'update'])
-            ->whereIn('resource', ['schools', 'verification', 'owners', 'parents', 'enquiries', 'reviews', 'articles', 'events', 'scholarships', 'school-news', 'jobs', 'advertisements', 'settings', 'plans', 'contacts']);
+            ->whereIn('resource', ['schools', 'verification', 'owners', 'parents', 'enquiries', 'reviews', 'articles', 'events', 'scholarships', 'school-news', 'jobs', 'advertisements', 'settings', 'plans', 'subscriptions', 'contacts']);
     });
 
 // Owners can manage only their own schools. Administrators can use the same
