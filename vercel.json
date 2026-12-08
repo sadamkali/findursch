@@ -10,35 +10,35 @@
   "rewrites": [
     {
       "source": "/css/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/css/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/css/:path*"
     },
     {
       "source": "/images/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/images/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/images/:path*"
     },
     {
       "source": "/brand/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/brand/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/brand/:path*"
     },
     {
       "source": "/js/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/js/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/js/:path*"
     },
     {
       "source": "/fonts/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/fonts/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/fonts/:path*"
     },
     {
       "source": "/vendor/livewire/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/vendor/livewire/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/vendor/livewire/:path*"
     },
     {
       "source": "/build/assets/:path*",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/build/assets/:path*"
+      "destination": "https://static.findursch.riotinvestments.space/build/assets/:path*"
     },
     {
       "source": "/favicon.ico",
-      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/favicon.ico"
+      "destination": "https://static.findursch.riotinvestments.space/favicon.ico"
     },
     {
       "source": "/(.*)",
