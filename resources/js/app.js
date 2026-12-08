@@ -781,7 +781,7 @@ function initializeFindUrSchHelpCentre() {
 
     const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [data-help]';
     const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
-    const uiSelector = '.findursch-help-centre, .findursch-context-tooltip';
+    const uiSelector = '.findursch-help-centre, .findursch-help-centre__launcher, .findursch-context-tooltip';
 
     function controlName(element) {
         const aria = clean(element.getAttribute('aria-label'));
@@ -842,6 +842,7 @@ function initializeFindUrSchHelpCentre() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'findursch-help-centre__launcher';
+    button.dataset.tooltipIgnore = 'true';
     button.setAttribute('aria-label', 'Open FindUrSch help centre');
     button.setAttribute('aria-controls', 'findursch-help-centre-panel');
     button.setAttribute('aria-expanded', 'false');
