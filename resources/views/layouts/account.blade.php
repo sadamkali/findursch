@@ -9,11 +9,11 @@
     );
 
     $navItems = [
-        ['label' => 'Account overview', 'url' => route('user.home'), 'active' => 'user.home', 'icon' => 'home'],
-        ['label' => 'Saved schools', 'url' => route('user.saved-schools'), 'active' => 'user.saved-schools', 'icon' => 'bookmark', 'count' => $savedSchoolCount],
-        ['label' => 'My inquiries', 'url' => route('user.inquiries'), 'active' => 'user.inquiries', 'icon' => 'inbox'],
-        ['label' => 'My reviews', 'url' => route('user.reviews'), 'active' => 'user.reviews', 'icon' => 'star'],
-        ['label' => 'Profile settings', 'url' => route('user.profile'), 'active' => 'user.profile', 'icon' => 'user'],
+        ['label' => 'Account overview', 'url' => route('user.home'), 'active' => 'user.home', 'icon' => 'home', 'help' => 'See saved schools, enquiries and reviews at a glance. Use the links here to continue to each area.'],
+        ['label' => 'Saved schools', 'url' => route('user.saved-schools'), 'active' => 'user.saved-schools', 'icon' => 'bookmark', 'count' => $savedSchoolCount, 'help' => 'View schools you bookmarked and remove any that are no longer on your shortlist.'],
+        ['label' => 'My inquiries', 'url' => route('user.inquiries'), 'active' => 'user.inquiries', 'icon' => 'inbox', 'help' => 'Read questions you sent to schools and check replies from school representatives.'],
+        ['label' => 'My reviews', 'url' => route('user.reviews'), 'active' => 'user.reviews', 'icon' => 'star', 'help' => 'Review feedback you submitted and check its moderation or publication status.'],
+        ['label' => 'Profile settings', 'url' => route('user.profile'), 'active' => 'user.profile', 'icon' => 'user', 'help' => 'Update your parent account name, email, phone and other personal details.'],
     ];
 
     $currentPage = match (request()->route()?->getName()) {
@@ -102,7 +102,7 @@
         <nav class="account-workspace-nav" aria-label="Main menu">
             <p class="account-workspace-nav-label">MAIN MENU</p>
             @foreach ($navItems as $item)
-                <a href="{{ $item['url'] }}"
+                <a href="{{ $item['url'] }}" data-help="{{ $item['help'] ?? $item['label'] }}"
                    @class(['account-workspace-nav-item', 'is-active' => request()->routeIs($item['active'])])
                    @click="sidebarOpen = false"
                    @if(request()->routeIs($item['active'])) aria-current="page" @endif>

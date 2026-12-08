@@ -633,3 +633,132 @@ if (document.readyState === 'loading') {
 document.addEventListener('livewire:navigated', initializeFindURSCHHomepage);
 
 Alpine.start();
+
+function initializeFindUrSchContextualTooltips() {
+    if (document.documentElement.dataset.findurschHelpInstalled === 'true') return;
+    document.documentElement.dataset.findurschHelpInstalled = 'true';
+    const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [data-help]';
+    const tooltip = document.createElement('div');
+    tooltip.className = 'findursch-context-tooltip';
+    tooltip.hidden = true;
+    tooltip.setAttribute('role', 'tooltip');
+    const heading = document.createElement('strong');
+    heading.textContent = 'HOW TO USE THIS';
+    const message = document.createElement('span');
+    tooltip.append(heading, message);
+    document.body.appendChild(tooltip);
+    let activeElement = null;
+    let previousDescription = null;
+    const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
+
+    function controlName(element) {
+        const aria = clean(element.getAttribute('aria-label'));
+        if (aria) return aria;
+        const labels = element.labels ? Array.from(element.labels).map(label => clean(label.textContent)).filter(Boolean) : [];
+        if (labels.length) return labels.join(' ');
+        const parent = element.closest('label');
+        if (parent) {
+            const clone = parent.cloneNode(true);
+            clone.querySelectorAll('input, select, textarea, button').forEach(child => child.remove());
+            const label = clean(clone.textContent);
+            if (label) return label;
+        }
+        return clean(element.getAttribute('placeholder') || (element.tagName === 'INPUT' ? element.value : '') || element.textContent);
+    }
+
+    function guidance(name) {
+        const value = name.toLowerCase().replace(/[.…]+$/g, '').trim();
+        if (/^(search|find)/.test(value)) return 'Run the search using the text entered in the search field. Clear the field to return to the full list.';
+        if (/^(save|update|apply|submit)/.test(value)) return 'Review the information entered in this form, then use this action to save or apply the changes.';
+        if (/^(add|create|new)/.test(value)) return 'Open the form to add a new item. Complete required fields and review the details before saving.';
+        if (/^(upload|choose file|select file)/.test(value)) return 'Choose a file from your device. Check the accepted file types and size limit shown beside the upload control.';
+        if (/^(export|download)/.test(value)) return 'Download a copy of the selected record or current view.';
+        if (/^(delete|remove)/.test(value)) return 'Remove the selected item. Check the record before confirming because this action may not be reversible.';
+        if (/^(edit|manage)/.test(value)) return 'Open the editing workspace to review and update this record.';
+        if (/^(view|open|review)/.test(value)) return 'Open this page or record to inspect its details and available actions.';
+        if (/^(close|cancel|back)/.test(value)) return 'Close this panel or return to the previous view. Unsaved changes may be discarded.';
+        if (/^(log out|logout|sign out)/.test(value)) return 'End your current FindUrSch session and return to the sign-in page.';
+        if (/^(send|publish|post)/.test(value)) return 'Review the content and recipients or publication settings before sending or making it visible.';
+        return null;
+    }
+
+    function helpFor(element) {
+        const explicit = clean(element.dataset.help || element.getAttribute('aria-description') || element.title);
+        if (element.hasAttribute('title')) {
+            element.removeAttribute('title');
+            if (explicit && !element.dataset.help) element.dataset.help = explicit;
+        }
+        if (explicit) return explicit.slice(0, 260);
+        const name = controlName(element);
+        if (!name) return '';
+        const tag = element.tagName.toLowerCase();
+        const type = tag === 'input' ? element.type : '';
+        if (type === 'file') return 'Choose a file from your device. Check accepted formats and the file-size limit shown nearby.';
+        if (type === 'checkbox' || type === 'radio') return 'Select this option to ' + name.toLowerCase().replace(/[.!?]+$/g, '') + '.';
+        if (tag === 'select') return 'Choose the option that best matches ' + name.toLowerCase() + '.';
+        if (tag === 'textarea') return 'Enter the details for ' + name.toLowerCase() + '. Follow the guidance and character limit shown with the field.';
+        if (tag === 'input') return 'Enter ' + name.toLowerCase() + ' here. Follow the field format and required-field guidance.';
+        const action = guidance(name);
+        if (action) return action;
+        if (tag === 'a') return 'Open ' + name + ' to view that page or resource.';
+        return 'Use this control to ' + name.charAt(0).toLowerCase() + name.slice(1).replace(/[.!?]+$/g, '') + '.';
+    }
+
+    function hide() {
+        if (activeElement && previousDescription !== null) {
+            if (previousDescription === '') activeElement.removeAttribute('aria-description');
+            else activeElement.setAttribute('aria-description', previousDescription);
+        }
+        activeElement = null;
+        previousDescription = null;
+        tooltip.hidden = true;
+    }
+
+    function show(element) {
+        if (!(element instanceof HTMLElement) || element.closest('[data-tooltip-ignore="true"]')) return;
+        if (element instanceof HTMLInputElement && ['hidden', 'submit', 'reset'].includes(element.type)) return;
+        const text = helpFor(element);
+        if (!text) return;
+        hide();
+        activeElement = element;
+        previousDescription = element.getAttribute('aria-description');
+        element.setAttribute('aria-description', text);
+        message.textContent = text;
+        const rect = element.getBoundingClientRect();
+        const above = rect.top > 105;
+        const center = rect.left + rect.width / 2;
+        const left = Math.min(Math.max(center, 155), Math.max(155, window.innerWidth - 155));
+        tooltip.style.left = left + 'px';
+        tooltip.style.top = (above ? Math.max(10, rect.top - 9) : Math.min(window.innerHeight - 10, rect.bottom + 9)) + 'px';
+        tooltip.style.transform = above ? 'translate(-50%, -100%)' : 'translate(-50%, 0)';
+        tooltip.hidden = false;
+    }
+
+    document.addEventListener('pointerover', event => {
+        if (event.pointerType === 'touch') return;
+        const element = event.target instanceof Element ? event.target.closest(selector) : null;
+        if (element && element !== activeElement) show(element);
+    }, true);
+    document.addEventListener('pointerout', event => {
+        const element = event.target instanceof Element ? event.target.closest(selector) : null;
+        const next = event.relatedTarget instanceof Element ? event.relatedTarget.closest(selector) : null;
+        if (element && element === activeElement && next !== element) hide();
+    }, true);
+    document.addEventListener('focusin', event => {
+        const element = event.target instanceof Element ? event.target.closest(selector) : null;
+        if (element) show(element);
+    }, true);
+    document.addEventListener('focusout', event => {
+        const element = event.target instanceof Element ? event.target.closest(selector) : null;
+        if (element && element === activeElement) hide();
+    }, true);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); }, true);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeFindUrSchContextualTooltips, { once: true });
+} else {
+    initializeFindUrSchContextualTooltips();
+}

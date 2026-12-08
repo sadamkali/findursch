@@ -1687,3 +1687,30 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .sref-contact-line a:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
 .sref-contact-item { color: inherit; text-decoration: none; }
 .sref-contact-item:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
+
+/* FindUrSch contextual usage tips for public pages and the parent account workspace. */
+.findursch-context-tooltip {
+    position: fixed;
+    z-index: 120000;
+    width: min(290px, calc(100vw - 24px));
+    padding: 10px 12px;
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 9px;
+    background: #082f27;
+    color: #fff;
+    box-shadow: 0 14px 32px rgb(0 0 0 / 24%);
+    pointer-events: none;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.55;
+}
+.findursch-context-tooltip[hidden] { display: none !important; }
+.findursch-context-tooltip strong {
+    display: block;
+    margin-bottom: 3px;
+    color: #f0b030;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .14em;
+}
