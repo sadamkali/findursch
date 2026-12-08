@@ -740,9 +740,15 @@ function initializeFindUrSchContextualTooltips() {
         if (element && element !== activeElement) show(element);
     }, true);
     document.addEventListener('pointerout', event => {
+        if (event.pointerType === 'touch') return;
         const element = event.target instanceof Element ? event.target.closest(selector) : null;
         const next = event.relatedTarget instanceof Element ? event.relatedTarget.closest(selector) : null;
         if (element && element === activeElement && next !== element) hide();
+    }, true);
+    document.addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'touch') return;
+        const element = event.target instanceof Element ? event.target.closest(selector) : null;
+        if (element) show(element);
     }, true);
     document.addEventListener('focusin', event => {
         const element = event.target instanceof Element ? event.target.closest(selector) : null;
