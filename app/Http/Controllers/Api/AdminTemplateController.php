@@ -519,12 +519,18 @@ class AdminTemplateController extends Controller
         } else {
             abort_unless($user, 401);
             $school = School::query()->findOrFail((int) $data['school_id']);
+            $postPermission = match ($data['post_type']) {
+                'event' => 'admin.content.events',
+                'bursary' => 'admin.content.scholarships',
+                default => 'admin.content.approve',
+            };
             abort_unless(
                 $user->hasRole('admin')
                     || $user->can('admin.content.publish')
+                    || $user->can($postPermission)
                     || (int) $school->owner_id === (int) $user->getKey(),
                 403,
-                'You do not have permission to upload an image for this school.'
+                'You do not have permission to upload an image for this school post.'
             );
             $directory = 'schools/'.$school->getKey().'/posts/'.$data['post_type'];
         }
