@@ -75,6 +75,7 @@ Route::middleware(['auth:sanctum'])
         Route::put('/form-fields/draft', [AdminFormController::class, 'saveDraft']);
         Route::post('/form-fields/publish', [AdminFormController::class, 'publish']);
         Route::get('/template-settings', [AdminTemplateController::class, 'settings']);
+        Route::get('/homepage-curation-options', [AdminTemplateController::class, 'homepageCurationOptions']);
         Route::put('/template-settings', [AdminTemplateController::class, 'updateSettings']);
         Route::post('/media-upload', [AdminTemplateController::class, 'uploadMedia']);
         Route::get('/template-access', [AdminTemplateController::class, 'access']);

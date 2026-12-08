@@ -6,6 +6,7 @@
             'facebook_url', 'twitter_url', 'instagram_url', 'youtube_url',
             'site_footer_enabled', 'site_footer_explore_enabled', 'site_footer_resources_enabled',
             'site_footer_support_enabled', 'site_footer_social_enabled', 'site_footer_copyright_text',
+            'site_footer_school_types_mode', 'site_footer_school_type_ids',
             'primary_color', 'accent_color',
         ])
         ->pluck('value', 'key');
@@ -46,6 +47,13 @@
         ->withCount(['schools as public_listing_count' => fn ($schools) => $schools->publiclyVisible()])
         ->orderBy('order')
         ->get();
+    $footerSchoolTypesMode = ($footerSettings['site_footer_school_types_mode'] ?? 'all') === 'selected' ? 'selected' : 'all';
+    $footerSchoolTypeIds = collect(json_decode((string) ($footerSettings['site_footer_school_type_ids'] ?? '[]'), true) ?: [])
+        ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)->map(fn ($id) => (int) $id)->unique()->take(20)->values();
+    if ($footerSchoolTypesMode === 'selected') {
+        $footerTypesById = $footerSchoolTypes->keyBy('id');
+        $footerSchoolTypes = $footerSchoolTypeIds->map(fn ($id) => $footerTypesById->get($id))->filter()->values();
+    }
 
     $footerRegions = \App\Models\Region::query()->orderBy('name')->get(['id', 'name', 'slug']);
 

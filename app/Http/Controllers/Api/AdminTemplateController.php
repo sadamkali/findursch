@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\School;
+use App\Models\SchoolType;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -158,6 +160,10 @@ class AdminTemplateController extends Controller
             // Homepage hero carousel. The image URL remains available for old templates.
             'homepage_hero_image_url' => '',
             'homepage_slides' => '[]',
+            'homepage_school_selection_mode' => 'featured',
+            'homepage_featured_school_ids' => '[]',
+            'homepage_categories_mode' => 'all',
+            'homepage_category_ids' => '[]',
             'site_navigation' => '[{"label":"Home","href":"/","enabled":true},{"label":"Schools","href":"/schools","enabled":true},{"label":"Compare","href":"/compare","enabled":true},{"label":"Scholarships","href":"/scholarships","enabled":true},{"label":"News","href":"/news","enabled":true},{"label":"Events","href":"/events","enabled":true},{"label":"Blogs","href":"/articles","enabled":true}]',
 
             // Header and footer structure.
@@ -172,6 +178,8 @@ class AdminTemplateController extends Controller
             'site_footer_social_enabled' => '1',
             'site_footer_promo_enabled' => '1',
             'site_footer_copyright_text' => '',
+            'site_footer_school_types_mode' => 'all',
+            'site_footer_school_type_ids' => '[]',
 
             // Homepage display controls.
             'homepage_register_tab_enabled' => '1',
@@ -222,7 +230,7 @@ class AdminTemplateController extends Controller
 
     private function jsonSettingKeys(): array
     {
-        return ['homepage_slides', 'site_navigation'];
+        return ['homepage_slides', 'site_navigation', 'homepage_featured_school_ids', 'homepage_category_ids', 'site_footer_school_type_ids'];
     }
 
     private function settingGroup(string $key): string
@@ -232,7 +240,7 @@ class AdminTemplateController extends Controller
         if ($key === 'site_navigation') return 'navigation';
         if (str_starts_with($key, 'site_footer_')) return 'footer';
         if (in_array($key, ['site_topbar_enabled', 'site_navigation_enabled', 'site_account_actions_enabled', 'site_header_cta_label'], true)) return 'header';
-        if (str_starts_with($key, 'homepage_hero') || $key === 'homepage_slides') return 'homepage';
+        if (str_starts_with($key, 'homepage_hero') || $key === 'homepage_slides' || str_starts_with($key, 'homepage_school') || str_starts_with($key, 'homepage_featured_school') || str_starts_with($key, 'homepage_categories') || str_starts_with($key, 'homepage_category_')) return 'homepage';
         if (str_starts_with($key, 'homepage_')) return 'display';
         if (in_array($key, ['primary_color', 'accent_color', 'font_display', 'font_body', 'site_logo', 'site_horizontal_logo', 'site_homepage_logo', 'site_footer_logo', 'site_mobile_logo', 'site_favicon', 'site_apple_touch_icon', 'site_social_image'], true)) return 'branding';
         if (in_array($key, ['meta_title', 'meta_description', 'meta_keywords'], true)) return 'seo';
@@ -381,6 +389,63 @@ class AdminTemplateController extends Controller
         return response()->json(['data' => ['settings' => $values]]);
     }
 
+    public function homepageCurationOptions(Request $request): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.system.edit_site_settings');
+
+        $search = trim((string) $request->query('q', ''));
+        $selectedIds = collect(explode(',', (string) $request->query('selected', '')))
+            ->filter(fn ($id) => ctype_digit($id) && (int) $id > 0)
+            ->map(fn ($id) => (int) $id)->unique()->take(8)->values();
+
+        $baseSchools = School::query()
+            ->publiclyVisible()
+            ->with(['type:id,name', 'district:id,name']);
+
+        $selectedById = (clone $baseSchools)->whereIn('id', $selectedIds)->get()->keyBy('id');
+        $mapSchool = fn (School $school) => [
+            'id' => (int) $school->id,
+            'name' => $school->name,
+            'type' => $school->type?->name,
+            'district' => $school->district?->name,
+        ];
+
+        $selectedSchools = $selectedIds
+            ->map(fn ($id) => $selectedById->get($id))
+            ->filter()->map($mapSchool)->values();
+
+        $searchSchools = (clone $baseSchools)
+            ->when($search !== '', function (Builder $query) use ($search) {
+                $query->where(function (Builder $match) use ($search) {
+                    $match->where('name', 'ilike', '%'.$search.'%')
+                        ->orWhereHas('district', fn (Builder $district) => $district->where('name', 'ilike', '%'.$search.'%'))
+                        ->orWhereHas('type', fn (Builder $type) => $type->where('name', 'ilike', '%'.$search.'%'));
+                });
+            })
+            ->orderBy('name')->limit(40)->get()->map($mapSchool)->values();
+
+        $schoolTypes = SchoolType::query()
+            ->where('is_active', true)
+            ->whereHas('schools', fn (Builder $schools) => $schools->publiclyVisible())
+            ->withCount(['schools as public_listing_count' => fn (Builder $schools) => $schools->publiclyVisible()])
+            ->orderBy('order')
+            ->get()
+            ->map(fn ($type) => [
+                'id' => (int) $type->id,
+                'name' => $type->name,
+                'public_listing_count' => (int) $type->public_listing_count,
+            ])
+            ->values();
+
+        return response()->json([
+            'data' => [
+                'schools' => $searchSchools,
+                'selected_schools' => $selectedSchools,
+                'school_types' => $schoolTypes,
+            ],
+        ]);
+    }
+
     public function updateSettings(Request $request): JsonResponse
     {
         $this->requirePermission($request, 'admin.system.edit_site_settings');
@@ -405,19 +470,26 @@ class AdminTemplateController extends Controller
                         'slides.*.button_url' => ['nullable', 'string', 'max:500'],
                         'slides.*.enabled' => ['sometimes', 'boolean'],
                     ])->validate();
-                } else {
+                } elseif ($key === 'site_navigation') {
                     validator(['navigation' => $value], [
                         'navigation' => ['present', 'array', 'max:10'],
                         'navigation.*.label' => ['required', 'string', 'max:40'],
                         'navigation.*.href' => [
                             'required', 'string', 'max:255',
                             function ($attribute, $path, $fail) {
-                                if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//') || preg_match('/[\r\n]/', $path)) {
-                                    $fail('Navigation links must use an internal site path beginning with a single slash.');
+                                if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//') || preg_match('/[\\r\\n]/', $path)) {
+                                    $fail('Navigation links must use internal site paths beginning with a single slash.');
                                 }
                             },
                         ],
                         'navigation.*.enabled' => ['sometimes', 'boolean'],
+                    ])->validate();
+                } else {
+                    $table = $key === 'homepage_featured_school_ids' ? 'schools' : 'school_types';
+                    $maximum = $key === 'homepage_featured_school_ids' ? 8 : 20;
+                    validator(['ids' => $value], [
+                        'ids' => ['present', 'array', 'max:'.$maximum],
+                        'ids.*' => ['required', 'integer', 'distinct', 'exists:'.$table.',id'],
                     ])->validate();
                 }
             } else {
@@ -425,6 +497,8 @@ class AdminTemplateController extends Controller
                     'site_name' => ['required', 'string', 'max:255'],
                     'site_header_cta_label' => ['nullable', 'string', 'max:60'],
                     'site_footer_copyright_text' => ['nullable', 'string', 'max:180'],
+                    'homepage_school_selection_mode' => ['required', 'in:featured,manual'],
+                    'homepage_categories_mode', 'site_footer_school_types_mode' => ['required', 'in:all,selected'],
                     'site_tagline' => ['nullable', 'string', 'max:255'],
                     'site_description', 'meta_description' => ['nullable', 'string', 'max:1000'],
                     'meta_title' => ['nullable', 'string', 'max:255'],

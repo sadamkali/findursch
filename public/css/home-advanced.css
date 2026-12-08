@@ -219,3 +219,154 @@ a.li:hover{color:var(--brand)}.li span b{display:block;font-weight:600}.li span 
 .findursch-advanced-home .hero h1 { text-wrap: balance; }
 
 /* The homepage now uses the shared public header from layouts.app. */
+
+/* Full-screen hero, coherent search controls, and seamless one-way school marquees. */
+.findursch-advanced-home .hero {
+  display:flex;
+  min-height:100vh;
+  min-height:100svh;
+  align-items:center;
+  padding:clamp(34px,5vh,72px) 0;
+}
+.findursch-advanced-home .hero .hg {
+  width:min(100%,var(--wrap,1200px));
+  margin-inline:auto;
+  gap:28px;
+}
+.findursch-advanced-home .hero .hg>div { width:min(100%,920px); min-width:0; }
+.findursch-advanced-home .hero-backgrounds,
+.findursch-advanced-home .hero-background-slide { inset:0; }
+.findursch-advanced-home .hero-background-slide { background-position:center center; background-size:cover; }
+.findursch-advanced-home .hero::before {
+  background:linear-gradient(90deg,rgba(3,28,23,.82) 0%,rgba(3,35,28,.62) 55%,rgba(3,28,23,.50) 100%);
+}
+.findursch-advanced-home .hero h1 {
+  max-width:850px;
+  margin:0;
+  font-size:clamp(36px,5.2vw,68px);
+  line-height:1.06;
+  text-wrap:balance;
+}
+.findursch-advanced-home .hero .find {
+  width:min(100%,760px);
+  max-width:none;
+  margin-top:clamp(22px,3vw,34px);
+  padding:10px;
+  border-radius:18px;
+}
+.findursch-advanced-home .hero .fr {
+  min-width:0;
+  align-items:stretch;
+  gap:10px;
+  padding:7px;
+}
+.findursch-advanced-home .hero .fr input:not([type="hidden"]) {
+  min-height:48px;
+  padding-inline:14px;
+  font-size:16px;
+}
+.findursch-advanced-home .hero .fr button {
+  min-width:124px;
+  min-height:48px;
+  justify-content:center;
+  padding-inline:22px;
+}
+.findursch-advanced-home .hero .pop { gap:8px 16px; line-height:1.55; }
+
+.findursch-advanced-home .school-carousel-track.school-marquee-viewport {
+  display:block;
+  width:100%;
+  overflow:hidden;
+  padding:0 0 8px;
+  scroll-snap-type:none;
+  overscroll-behavior:auto;
+}
+.findursch-advanced-home .school-carousel-marquee {
+  display:flex;
+  width:max-content;
+  flex:none;
+  align-items:stretch;
+  animation:findursch-school-marquee var(--marquee-duration,42s) linear infinite;
+  will-change:transform;
+}
+.findursch-advanced-home .school-carousel-marquee.is-static { animation:none; }
+.findursch-advanced-home .school-carousel-group {
+  display:flex;
+  flex:none;
+  align-items:stretch;
+  gap:var(--gap);
+  padding-right:var(--gap);
+}
+.findursch-advanced-home .school-carousel-group>.fc {
+  flex:0 0 clamp(250px,23vw,300px);
+  min-width:0;
+}
+.findursch-advanced-home .school-marquee-viewport:hover .school-carousel-marquee,
+.findursch-advanced-home .school-marquee-viewport:focus-within .school-carousel-marquee {
+  animation-play-state:paused;
+}
+@keyframes findursch-school-marquee {
+  from { transform:translate3d(0,0,0); }
+  to { transform:translate3d(-50%,0,0); }
+}
+
+@media(max-width:760px) {
+  .findursch-advanced-home .hero {
+    min-height:100vh;
+    min-height:100svh;
+    padding:28px 0 38px;
+  }
+  .findursch-advanced-home .hero .wrap,
+  .findursch-advanced-home .hero .hg {
+    width:100%;
+    padding-inline:max(18px,env(safe-area-inset-left));
+  }
+  .findursch-advanced-home .hero .hg { gap:22px; }
+  .findursch-advanced-home .hero h1 {
+    max-width:680px;
+    font-size:clamp(34px,8vw,48px);
+    line-height:1.08;
+  }
+  .findursch-advanced-home .hero .find {
+    width:100%;
+    margin-top:22px;
+    padding:8px;
+    border-radius:16px;
+  }
+  .findursch-advanced-home .hero .lv {
+    gap:5px;
+    margin:0 0 4px;
+    padding:2px 2px 10px;
+  }
+  .findursch-advanced-home .hero .lv button {
+    min-height:40px;
+    padding:8px 12px;
+    font-size:13px;
+  }
+  .findursch-advanced-home .hero .fr {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+    padding:7px;
+    border-radius:13px;
+  }
+  .findursch-advanced-home .hero .fr input:not([type="hidden"]),
+  .findursch-advanced-home .hero .fr button {
+    width:100%;
+    min-width:0;
+    min-height:48px;
+    border-radius:9px;
+  }
+  .findursch-advanced-home .hero .fr input:not([type="hidden"]) { padding:0 13px; }
+  .findursch-advanced-home .hero .pop { gap:7px 13px; margin-top:15px; font-size:13px; }
+  .findursch-advanced-home .school-carousel-group>.fc { flex-basis:82vw; }
+  .findursch-advanced-home .school-category-block+.school-category-block { margin-top:34px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .findursch-advanced-home .school-carousel-marquee { animation:none !important; transform:none !important; }
+  .findursch-advanced-home .school-carousel-group[aria-hidden="true"] { display:none; }
+  .findursch-advanced-home .school-carousel-track.school-marquee-viewport {
+    overflow-x:auto;
+    scroll-behavior:auto;
+  }
+}

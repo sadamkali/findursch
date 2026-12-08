@@ -84,7 +84,7 @@
 
     <main class="wrap">
         <div class="cats" role="navigation" aria-label="Browse by school category">
-            @forelse($schoolTypes->take(5) as $schoolType)
+            @forelse($homepageSchoolTypes as $schoolType)
                 @php
                     $categoryLabel = match (strtolower($schoolType->name)) {
                         'nursery' => 'Nursery schools',
@@ -105,35 +105,43 @@
             @endforelse
         </div>
 
-        <section class="sec featured-school-section" data-school-carousel>
+        
+        <section class="sec featured-school-section">
             <div class="head">
                 <h2>Featured schools</h2>
                 <div class="carousel-heading-actions">
                     <a class="more" href="{{ route('schools.index', ['sort' => 'featured']) }}">View all</a>
-                    <button class="carousel-nav" type="button" data-carousel-prev aria-label="Previous featured schools">‹</button>
-                    <button class="carousel-nav" type="button" data-carousel-next aria-label="Next featured schools">›</button>
                 </div>
             </div>
 
-            <div class="school-carousel-track" id="ft" tabindex="0" aria-label="Featured schools">
-                @forelse($featuredSchools as $school)
-                    @php
-                        $schoolImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
-                        $schoolCurriculum = $school->curricula->pluck('abbreviation')->filter()->first()
-                            ?: $school->curricula->pluck('name')->filter()->first();
-                    @endphp
-                    <a class="card fc" href="{{ route('schools.show', $school) }}">
-                        <div class="ph {{ ['','b','c','d'][$loop->index % 4] }}"
-                             @if($schoolImage) style="background-image:url('{{ $schoolImage }}');background-size:cover;background-position:center" @endif></div>
-                        <div class="b">
-                            <small>{{ $school->type?->name ?? 'School' }}</small>
-                            <h3>{{ $school->name }}</h3>
-                            <p>{{ $school->district?->name ? $school->district->name.' district' : 'Uganda' }}</p>
-                            <span class="tag">{{ $schoolCurriculum ?: 'School profile' }}</span>
-                            <span class="tag new">Verified</span>
-                        </div>
-                    </a>
-                @empty
+            <div class="school-carousel-track school-marquee-viewport" id="ft" tabindex="0" aria-label="Featured schools"
+                 style="--marquee-duration: {{ max(30, $featuredSchools->count() * 7) }}s">
+                @if($featuredSchools->isNotEmpty())
+                    <div class="school-carousel-marquee {{ $featuredSchools->count() < 2 ? 'is-static' : '' }}">
+                        @foreach($featuredSchools->count() > 1 ? [false, true] : [false] as $isDuplicate)
+                            <div class="school-carousel-group" @if($isDuplicate) aria-hidden="true" inert @endif>
+                                @foreach($featuredSchools as $school)
+                                    @php
+                                        $schoolImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
+                                        $schoolCurriculum = $school->curricula->pluck('abbreviation')->filter()->first()
+                                            ?: $school->curricula->pluck('name')->filter()->first();
+                                    @endphp
+                                    <a class="card fc" href="{{ route('schools.show', $school) }}" tabindex="{{ $isDuplicate ? '-1' : '0' }}">
+                                        <div class="ph {{ ['','b','c','d'][$loop->index % 4] }}"
+                                             @if($schoolImage) style="background-image:url('{{ $schoolImage }}');background-size:cover;background-position:center" @endif></div>
+                                        <div class="b">
+                                            <small>{{ $school->type?->name ?? 'School' }}</small>
+                                            <h3>{{ $school->name }}</h3>
+                                            <p>{{ $school->district?->name ? $school->district->name.' district' : 'Uganda' }}</p>
+                                            <span class="tag">{{ $schoolCurriculum ?: 'School profile' }}</span>
+                                            <span class="tag new">Verified</span>
+                                        </div>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endforeach
+                    </div>
+                @else
                     <div class="card fc">
                         <div class="ph"></div>
                         <div class="b">
@@ -143,7 +151,7 @@
                             <a class="more" href="{{ route('schools.index') }}">Browse schools</a>
                         </div>
                     </div>
-                @endforelse
+                @endif
             </div>
 
             @if($spotlightSchool)
@@ -246,36 +254,42 @@
                         };
                     @endphp
 
-                    <div class="school-category-block" data-school-carousel>
+                    <div class="school-category-block">
                         <div class="head">
                             <h2>{{ $categoryName }} in Uganda</h2>
                             <div class="carousel-heading-actions">
                                 <a class="more" href="{{ route('schools.index', ['type' => $schoolType->id]) }}">Explore {{ $categoryName }}</a>
-                                <button class="carousel-nav" type="button" data-carousel-prev aria-label="Previous {{ strtolower($categoryName) }}">‹</button>
-                                <button class="carousel-nav" type="button" data-carousel-next aria-label="Next {{ strtolower($categoryName) }}">›</button>
                             </div>
                         </div>
 
-                        <div class="school-carousel-track" id="school-category-{{ $schoolType->id }}"
-                             tabindex="0" aria-label="{{ $categoryName }} in Uganda">
-                            @foreach($schoolCategoryCards as $school)
-                                @php
-                                    $schoolImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
-                                    $schoolCurriculum = $school->curricula->pluck('abbreviation')->filter()->first()
-                                        ?: $school->curricula->pluck('name')->filter()->first();
-                                @endphp
-                                <a class="card fc" href="{{ route('schools.show', $school) }}">
-                                    <div class="ph {{ ['','b','c','d'][$loop->index % 4] }}"
-                                         @if($schoolImage) style="background-image:url('{{ $schoolImage }}');background-size:cover;background-position:center" @endif></div>
-                                    <div class="b">
-                                        <small>{{ $school->type?->name ?? $schoolType->name }}</small>
-                                        <h3>{{ $school->name }}</h3>
-                                        <p>{{ $school->district?->name ? $school->district->name.' district' : 'Uganda' }}</p>
-                                        <span class="tag">{{ $schoolCurriculum ?: 'School profile' }}</span>
-                                        <span class="tag new">Verified</span>
+                        
+                        <div class="school-carousel-track school-marquee-viewport" id="school-category-{{ $schoolType->id }}"
+                             tabindex="0" aria-label="{{ $categoryName }} in Uganda"
+                             style="--marquee-duration: {{ max(30, $schoolCategoryCards->count() * 7) }}s">
+                            <div class="school-carousel-marquee">
+                                @foreach([false, true] as $isDuplicate)
+                                    <div class="school-carousel-group" @if($isDuplicate) aria-hidden="true" inert @endif>
+                                        @foreach($schoolCategoryCards as $school)
+                                            @php
+                                                $schoolImage = $school->getFirstMediaUrl('cover') ?: $school->getFirstMediaUrl('logo');
+                                                $schoolCurriculum = $school->curricula->pluck('abbreviation')->filter()->first()
+                                                    ?: $school->curricula->pluck('name')->filter()->first();
+                                            @endphp
+                                            <a class="card fc" href="{{ route('schools.show', $school) }}" tabindex="{{ $isDuplicate ? '-1' : '0' }}">
+                                                <div class="ph {{ ['','b','c','d'][$loop->index % 4] }}"
+                                                     @if($schoolImage) style="background-image:url('{{ $schoolImage }}');background-size:cover;background-position:center" @endif></div>
+                                                <div class="b">
+                                                    <small>{{ $school->type?->name ?? $schoolType->name }}</small>
+                                                    <h3>{{ $school->name }}</h3>
+                                                    <p>{{ $school->district?->name ? $school->district->name.' district' : 'Uganda' }}</p>
+                                                    <span class="tag">{{ $schoolCurriculum ?: 'School profile' }}</span>
+                                                    <span class="tag new">Verified</span>
+                                                </div>
+                                            </a>
+                                        @endforeach
                                     </div>
-                                </a>
-                            @endforeach
+                                @endforeach
+                            </div>
                         </div>
                     </div>
                 @endforeach
@@ -762,58 +776,7 @@
     reducedMotion.addEventListener?.('change', syncCategoryTicker);
     syncCategoryTicker();
 
-    const schoolCarousels = Array.from(document.querySelectorAll('[data-school-carousel]'));
-
-    schoolCarousels.forEach((carousel) => {
-        const track = carousel.querySelector('.school-carousel-track');
-        if (!track) return;
-
-        const carouselPause = pauseOnInteraction(track);
-        const carouselVisibility = visibleOnScreen(track);
-        const getStep = () => {
-            const firstCard = track.children[0];
-            const secondCard = track.children[1];
-            if (firstCard && secondCard) {
-                const distance = secondCard.offsetLeft - firstCard.offsetLeft;
-                if (distance > 0) return distance;
-            }
-
-            return firstCard?.getBoundingClientRect().width || track.clientWidth;
-        };
-
-        const moveCarousel = (direction) => {
-            const maximum = Math.max(0, track.scrollWidth - track.clientWidth);
-            if (maximum <= 2) return;
-
-            const current = track.scrollLeft;
-            const atStart = current <= 4;
-            const atEnd = current >= maximum - 4;
-            let nextPosition;
-
-            if (direction > 0) {
-                nextPosition = atEnd ? 0 : Math.min(current + getStep(), maximum);
-            } else {
-                nextPosition = atStart ? maximum : Math.max(current - getStep(), 0);
-            }
-
-            track.scrollTo({
-                left: nextPosition,
-                behavior: 'smooth'
-            });
-        };
-
-        carousel.querySelector('[data-carousel-prev]')?.addEventListener('click', () => moveCarousel(-1));
-        carousel.querySelector('[data-carousel-next]')?.addEventListener('click', () => moveCarousel(1));
-
-        window.setInterval(() => {
-            if (carouselPause.paused || !carouselVisibility.visible || reducedMotion.matches ||
-                document.hidden || track.scrollWidth <= track.clientWidth + 2) return;
-
-            moveCarousel(1);
-        }, 1500);
-    });
-
-    const videosTrack = byId('vt');
+    // Featured and category school rows use seamless CSS marquees.\n\n    const videosTrack = byId('vt');
     const videosPause = pauseOnInteraction(videosTrack);
     const videosVisibility = visibleOnScreen(videosTrack);
 
