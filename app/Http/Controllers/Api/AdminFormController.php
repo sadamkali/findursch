@@ -30,7 +30,23 @@ class AdminFormController extends Controller
 
     private function emptyConfig(): array
     {
-        return ['version' => 2, 'fields' => [], 'option_lists' => [], 'registration_options' => []];
+        return [
+            'version' => 3,
+            'fields' => [],
+            'option_lists' => [],
+            'registration_options' => [],
+            'registration_layout' => $this->defaultRegistrationLayout(),
+            'hidden_registration_fields' => [],
+        ];
+    }
+
+    private function defaultRegistrationLayout(): array
+    {
+        return [
+            '2' => ['school_name', 'school_type', 'ownership', 'curriculum', 'gender_policy', 'boarding_type', 'religious_affiliation', 'founded_year', 'website', 'description', 'logo', 'badge'],
+            '3' => ['district', 'county', 'sub_county', 'parish', 'po_box', 'physical_address', 'nearest_landmark', 'maps_url', 'school_phone', 'school_email'],
+            '4' => ['facilities', 'fees_from', 'fees_to', 'activities', 'youtube_url', 'facebook_url', 'instagram_url', 'cover', 'referral_source'],
+        ];
     }
 
     private function defaultStaticChoices(): array
@@ -117,6 +133,7 @@ class AdminFormController extends Controller
             'abbreviation' => $item->abbreviation,
             'description' => $item->description,
             'enabled' => (bool) $item->is_active && ! in_array($item->slug, ['uneb-o-level', 'uneb-a-level'], true),
+            'sort_order' => (int) ($item->sort_order ?? 0),
         ])->values()->all();
 
         $curriculumSlugs = collect($curricula)->pluck('slug')->all();
@@ -148,6 +165,7 @@ class AdminFormController extends Controller
             'category' => $item->category,
             'icon' => $item->icon,
             'enabled' => (bool) $item->is_active,
+            'sort_order' => (int) ($item->sort_order ?? 0),
         ])->values()->all();
 
         return [
@@ -232,6 +250,7 @@ class AdminFormController extends Controller
                 'value' => $value,
                 'label' => $label,
                 'enabled' => (bool) ($item['enabled'] ?? true),
+                'sort_order' => (int) ($item['sort_order'] ?? ($index * 10)),
             ];
         }
 
@@ -364,6 +383,7 @@ class AdminFormController extends Controller
                     'id' => (string) ($option['id'] ?? substr(sha1($key.'|'.$value), 0, 12)),
                     'value' => $value,
                     'enabled' => (bool) ($option['enabled'] ?? true),
+                    'sort_order' => (int) ($option['sort_order'] ?? (count($normalizedOptions) * 10)),
                 ];
             }
             $normalizedLists[$key] = ['key' => $key, 'label' => $label, 'options' => $normalizedOptions];
@@ -427,17 +447,50 @@ class AdminFormController extends Controller
             ];
         }
 
+        $defaultLayout = $this->defaultRegistrationLayout();
+        $registrationLayout = [];
+        foreach (['2', '3', '4'] as $step) {
+            $customKeys = collect($normalizedFields)
+                ->filter(fn ($field) => (string) ($field['registration_step'] ?? '') === $step)
+                ->map(fn ($field) => 'custom:'.$field['key'])
+                ->values()
+                ->all();
+            $validKeys = array_values(array_unique([...($defaultLayout[$step] ?? []), ...$customKeys]));
+            $requested = $input['registration_layout'][$step] ?? [];
+            if (! is_array($requested)) $requested = [];
+            $requested = array_values(array_unique(array_filter($requested, fn ($key) => is_string($key) && in_array($key, $validKeys, true))));
+            $registrationLayout[$step] = array_values([...$requested, ...array_values(array_diff($validKeys, $requested))]);
+        }
+
+        // Critical registration fields remain visible because the registration
+        // endpoint requires them. Optional standard fields can be hidden without
+        // deleting historic values from existing school records.
+        $protectedFields = ['school_name', 'school_type', 'ownership', 'description', 'district', 'county', 'sub_county', 'physical_address'];
+        $allLayoutKeys = array_merge(...array_values($defaultLayout));
+        $hiddenRegistrationFields = array_values(array_unique(array_filter(
+            is_array($input['hidden_registration_fields'] ?? null) ? $input['hidden_registration_fields'] : [],
+            fn ($key) => is_string($key) && in_array($key, $allLayoutKeys, true) && ! in_array($key, $protectedFields, true)
+        )));
+
         return [
-            'version' => 2,
+            'version' => 3,
             'fields' => $normalizedFields,
             'option_lists' => array_values($normalizedLists),
             'registration_options' => $this->normalizeRegistrationOptions($input['registration_options'] ?? null),
+            'registration_layout' => $registrationLayout,
+            'hidden_registration_fields' => $hiddenRegistrationFields,
         ];
     }
 
     private function publishReferenceOptions(array $options): array
     {
         foreach (self::REFERENCE_GROUPS as $kind) {
+            $modelClass = match ($kind) {
+                'school_types' => SchoolType::class,
+                'curricula' => Curriculum::class,
+                'facilities' => Facility::class,
+            };
+
             $saved = [];
             foreach ($options[$kind] ?? [] as $item) {
                 $id = (string) $item['id'];
@@ -453,33 +506,59 @@ class AdminFormController extends Controller
                         'icon' => $item['icon'] ?: null,
                         'order' => (int) $item['sort_order'],
                     ];
-                    $model = ctype_digit($id) ? SchoolType::query()->find((int) $id) : null;
-                    if (! $model) $model = SchoolType::query()->whereRaw('LOWER(BTRIM(name)) = ?', [mb_strtolower(trim($item['name']))])->first();
-                    if (! $model) $model = new SchoolType();
+                    $model = ctype_digit($id) ? $modelClass::query()->find((int) $id) : null;
+                    if (! $model) $model = $modelClass::query()->whereRaw('LOWER(BTRIM(name)) = ?', [mb_strtolower(trim($item['name']))])->first();
+                    if (! $model) $model = new $modelClass();
                 } elseif ($kind === 'curricula') {
                     $attributes += [
                         'abbreviation' => $item['abbreviation'],
                         'description' => $item['description'] ?: null,
                     ];
-                    $model = ctype_digit($id) ? Curriculum::query()->find((int) $id) : null;
-                    if (! $model) $model = Curriculum::query()->whereRaw('LOWER(BTRIM(name)) = ?', [mb_strtolower(trim($item['name']))])->first();
-                    if (! $model) $model = new Curriculum();
+                    $model = ctype_digit($id) ? $modelClass::query()->find((int) $id) : null;
+                    if (! $model) $model = $modelClass::query()->whereRaw('LOWER(BTRIM(name)) = ?', [mb_strtolower(trim($item['name']))])->first();
+                    if (! $model) $model = new $modelClass();
                 } else {
                     $attributes += [
                         'category' => $item['category'] ?: 'other',
                         'icon' => $item['icon'] ?: null,
                     ];
-                    $model = ctype_digit($id) ? Facility::query()->find((int) $id) : null;
-                    if (! $model) $model = Facility::query()->whereRaw('LOWER(BTRIM(name)) = ?', [mb_strtolower(trim($item['name']))])->first();
-                    if (! $model) $model = new Facility();
+                    $model = ctype_digit($id) ? $modelClass::query()->find((int) $id) : null;
+                    if (! $model) $model = $modelClass::query()->whereRaw('LOWER(BTRIM(name)) = ?', [mb_strtolower(trim($item['name']))])->first();
+                    if (! $model) $model = new $modelClass();
                 }
 
                 $model->fill($attributes);
+                if ($kind === 'school_types') {
+                    $model->order = (int) $item['sort_order'];
+                }
                 $model->save();
                 $item['id'] = (string) $model->id;
                 $item['slug'] = $model->slug;
                 $saved[] = $item;
             }
+
+            // A deleted reference is physically removed only when no existing
+            // school or programme uses it. Otherwise it is archived (inactive)
+            // so foreign keys and historical school data remain intact.
+            $keptIds = collect($saved)->pluck('id')->filter(fn ($id) => ctype_digit((string) $id))->map(fn ($id) => (int) $id)->all();
+            $removedQuery = $modelClass::query();
+            if ($keptIds !== []) {
+                $removedQuery->whereNotIn('id', $keptIds);
+            }
+            foreach ($removedQuery->get() as $removed) {
+                $isReferenced = match ($kind) {
+                    'school_types' => $removed->schools()->exists(),
+                    'curricula' => $removed->schools()->exists() || $removed->programs()->exists(),
+                    'facilities' => $removed->schools()->exists(),
+                };
+
+                if ($isReferenced) {
+                    $removed->forceFill(['is_active' => false])->save();
+                } else {
+                    $removed->delete();
+                }
+            }
+
             $options[$kind] = $saved;
         }
 
@@ -546,8 +625,12 @@ class AdminFormController extends Controller
             }
         }
 
-        if (! $permissions['can_edit_fields'] && $config['fields'] !== $currentDraft['fields']) {
-            abort(403, 'Your role can manage registration choices but cannot edit custom fields.');
+        if (! $permissions['can_edit_fields'] && (
+            $config['fields'] !== $currentDraft['fields'] ||
+            ($config['registration_layout'] ?? []) !== ($currentDraft['registration_layout'] ?? []) ||
+            ($config['hidden_registration_fields'] ?? []) !== ($currentDraft['hidden_registration_fields'] ?? [])
+        )) {
+            abort(403, 'Your role can manage registration choices but cannot edit custom fields or the registration field layout.');
         }
         if (! $permissions['can_manage_options'] && (
             $config['option_lists'] !== $currentDraft['option_lists'] ||
