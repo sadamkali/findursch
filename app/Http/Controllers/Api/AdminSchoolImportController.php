@@ -51,9 +51,9 @@ class AdminSchoolImportController extends Controller
             return response()->json(['message' => 'No school records were found below the column headings.'], 422);
         }
 
-        if ($summary['error_rows'] > 0) {
+        if ($summary['ready_rows'] < 1) {
             return response()->json([
-                'message' => 'Some rows need attention. Correct the errors and upload the file again.',
+                'message' => 'No valid school rows are ready to import. Download the review report, correct the required fields and check the file again.',
                 'data' => $summary,
             ], 422);
         }
@@ -82,14 +82,21 @@ class AdminSchoolImportController extends Controller
         $result = $this->persistImportChunk($chunkRows, $fingerprint, $ownerAccounts, $request);
 
         $processedRows = count($chunkRows);
+        $skippedRows = count(array_filter($chunkRows, fn (array $row): bool => ! ($row['ready'] ?? false)));
+        $skippedDuplicateRows = count(array_filter(
+            $chunkRows,
+            fn (array $row): bool => ($row['result_status'] ?? null) === 'duplicate'
+        ));
         $nextOffset = $chunkOffset + $processedRows;
         $hasMore = $nextOffset < $summary['total_rows'];
 
         return response()->json([
-            'message' => $processedRows.' rows processed; '.$result['count'].' new school record'.($result['count'] === 1 ? '' : 's').' imported. Existing rows from this same file were safely skipped. No owner invitations were sent.',
+            'message' => $processedRows.' source rows processed; '.$result['count'].' new school record'.($result['count'] === 1 ? '' : 's').' imported and '.$skippedRows.' invalid or duplicate row'.($skippedRows === 1 ? '' : 's').' skipped. Previously imported rows are safely skipped. No owner invitations were sent.',
             'data' => [
                 'imported_rows' => $result['count'],
                 'already_imported_rows' => $result['already_imported'],
+                'skipped_rows' => $skippedRows,
+                'skipped_duplicate_rows' => $skippedDuplicateRows,
                 'processed_rows' => $processedRows,
                 'next_offset' => $nextOffset,
                 'total_rows' => $summary['total_rows'],
@@ -719,7 +726,20 @@ class AdminSchoolImportController extends Controller
             ]);
 
             if ($validator->fails()) {
-                array_push($errors, ...$validator->errors()->all());
+                foreach ($validator->errors()->messages() as $field => $messages) {
+                    $fieldMessages = array_values(array_map('strval', $messages));
+
+                    if ($field === 'name') {
+                        array_push($errors, ...$fieldMessages);
+                        continue;
+                    }
+
+                    // Optional profile/contact values must never make a school
+                    // row unimportable. Keep the school, clear the invalid
+                    // optional value and surface the correction as a warning.
+                    $warnings[] = ucfirst(str_replace('_', ' ', $field)).' was invalid and has been left blank: '.implode(' ', $fieldMessages);
+                    $data[$field] = null;
+                }
             }
 
             $curriculumIds = [];
@@ -757,7 +777,12 @@ class AdminSchoolImportController extends Controller
                 if (isset($seenInFile[$duplicateKey]) || (isset($existingSchoolKeys[$duplicateKey]) && ! $alreadyImported)) {
                     $errors[] = 'A school with this name already exists in the selected district.';
                 }
-                $seenInFile[$duplicateKey] = true;
+
+                // Reserve a name only when this row itself is otherwise valid.
+                // A malformed earlier row should not block a later valid row.
+                if ($errors === []) {
+                    $seenInFile[$duplicateKey] = true;
+                }
             }
 
             $prepared[] = [
@@ -796,14 +821,39 @@ class AdminSchoolImportController extends Controller
         $errors = count($rows) - $ready;
         $warningRows = count(array_filter($rows, fn ($row) => ($row['warnings'] ?? []) !== []));
         $alreadyImportedRows = count(array_filter($rows, fn ($row) => ($row['already_imported'] ?? false) === true));
+        $duplicateRows = count(array_filter($rows, function ($row): bool {
+            foreach ($row['errors'] ?? [] as $message) {
+                $message = strtolower((string) $message);
+                if (str_contains($message, 'already exists') || str_contains($message, 'duplicate')) {
+                    return true;
+                }
+            }
 
-        return [
-            'total_rows' => count($rows),
-            'ready_rows' => $ready,
-            'error_rows' => $errors,
-            'warning_rows' => $warningRows,
-            'already_imported_rows' => $alreadyImportedRows,
-            'rows' => array_map(fn ($row) => [
+            return false;
+        }));
+
+        $summaryRows = array_map(function ($row): array {
+            $errorsForRow = $row['errors'] ?? [];
+            $warningsForRow = $row['warnings'] ?? [];
+            $resultStatus = 'ready';
+
+            if (($row['already_imported'] ?? false) === true) {
+                $resultStatus = 'already_imported';
+            } elseif ($errorsForRow !== []) {
+                $isDuplicate = false;
+                foreach ($errorsForRow as $message) {
+                    $message = strtolower((string) $message);
+                    if (str_contains($message, 'already exists') || str_contains($message, 'duplicate')) {
+                        $isDuplicate = true;
+                        break;
+                    }
+                }
+                $resultStatus = $isDuplicate ? 'duplicate' : 'error';
+            } elseif ($warningsForRow !== []) {
+                $resultStatus = 'warning';
+            }
+
+            return [
                 'row_number' => $row['row_number'],
                 'school_name' => $row['school_name'],
                 'district' => $row['district'],
@@ -814,11 +864,23 @@ class AdminSchoolImportController extends Controller
                 'ownership' => $row['data']['ownership'] ?? null,
                 'owner_assignment' => 'Inactive unassigned system placeholder; no invitation will be sent.',
                 'already_imported' => (bool) ($row['already_imported'] ?? false),
-                'errors' => $row['errors'],
-                'warnings' => $row['warnings'] ?? [],
-                'ready' => $row['ready'],
-            ], array_slice($rows, 0, 40)),
-            'more_rows' => max(0, count($rows) - 40),
+                'errors' => $errorsForRow,
+                'warnings' => $warningsForRow,
+                'ready' => (bool) $row['ready'],
+                'result_status' => $resultStatus,
+            ];
+        }, $rows);
+
+        return [
+            'total_rows' => count($rows),
+            'ready_rows' => $ready,
+            'error_rows' => $errors,
+            'invalid_rows' => max(0, $errors - $duplicateRows),
+            'duplicate_rows' => $duplicateRows,
+            'warning_rows' => $warningRows,
+            'already_imported_rows' => $alreadyImportedRows,
+            'rows' => $summaryRows,
+            'more_rows' => 0,
         ];
     }
 
