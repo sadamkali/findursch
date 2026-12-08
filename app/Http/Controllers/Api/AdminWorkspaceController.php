@@ -1604,7 +1604,7 @@ class AdminWorkspaceController extends Controller
                     'description' => ['sometimes', 'required', 'string', 'max:20000'],
                     'venue' => ['sometimes', 'nullable', 'string', 'max:255'],
                     'starts_at' => ['sometimes', 'nullable', 'date'],
-                    'ends_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:starts_at'],
+                    'ends_at' => ['sometimes', 'nullable', 'date'],
                     'deadline' => ['sometimes', 'nullable', 'date'],
                     'award' => ['sometimes', 'nullable', 'string', 'max:180'],
                     'image_url' => ['sometimes', 'nullable', 'url', 'max:2048'],
@@ -1635,7 +1635,7 @@ class AdminWorkspaceController extends Controller
                     'image_alt' => ['sometimes', 'nullable', 'string', 'max:255'],
                     'cta_label' => ['sometimes', 'nullable', 'string', 'max:80'],
                     'starts_at' => ['sometimes', 'nullable', 'date'],
-                    'ends_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:starts_at'],
+                    'ends_at' => ['sometimes', 'nullable', 'date'],
                 ]);
                 abort_unless($data !== [], 422);
                 if (($data['status'] ?? null) === 'active' && empty($data['starts_at']) && empty($advertisement->starts_at)) {
@@ -1702,7 +1702,7 @@ class AdminWorkspaceController extends Controller
             'image_alt' => ['nullable', 'string', 'max:255'],
             'cta_label' => ['nullable', 'string', 'max:80'],
             'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+            'ends_at' => ['nullable', 'date'],
         ]);
 
         $id = DB::table('school_advertisements')->insertGetId([
@@ -1769,7 +1769,7 @@ class AdminWorkspaceController extends Controller
             'description' => ['required', 'string', 'max:20000'],
             'venue' => ['nullable', 'string', 'max:255'],
             'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+            'ends_at' => ['nullable', 'date'],
             'deadline' => ['nullable', 'date'],
             'award' => ['nullable', 'string', 'max:180'],
             'image_url' => ['nullable', 'url', 'max:2048'],
@@ -1777,6 +1777,16 @@ class AdminWorkspaceController extends Controller
             'status' => ['required', 'in:draft,pending,published'],
             'published_at' => ['nullable', 'date'],
         ]);
+
+        $activeSchool = School::query()->whereKey($data['school_id'])->where('status', 'active')->exists();
+        abort_unless($activeSchool, 422, 'Choose an active school for this post.');
+
+        if (filled($data['starts_at'] ?? null) && filled($data['ends_at'] ?? null)
+            && strtotime($data['ends_at']) < strtotime($data['starts_at'])) {
+            throw ValidationException::withMessages([
+                'ends_at' => ['The event end date must be on or after the start date.'],
+            ]);
+        }
 
         if ($data['status'] === 'published' && empty($data['published_at'])) {
             $data['published_at'] = now();
