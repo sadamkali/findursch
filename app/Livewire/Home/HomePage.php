@@ -159,6 +159,7 @@ class HomePage extends Component
             'spotlightSchool',
             'insightSpotlightSchool',
             'schoolTypes',
+            'homepageSchoolTypes',
             'categorySchoolSections',
             'popularDistricts',
             'newsArticles',

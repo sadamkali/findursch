@@ -477,7 +477,7 @@ class AdminTemplateController extends Controller
                         'navigation.*.href' => [
                             'required', 'string', 'max:255',
                             function ($attribute, $path, $fail) {
-                                if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//') || preg_match('/[\\r\\n]/', $path)) {
+                                if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//') || preg_match('/[\r\n]/', $path)) {
                                     $fail('Navigation links must use internal site paths beginning with a single slash.');
                                 }
                             },
