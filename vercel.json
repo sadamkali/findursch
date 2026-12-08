@@ -9,10 +9,92 @@
   },
   "rewrites": [
     {
+      "source": "/css/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/css/:path*"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/images/:path*"
+    },
+    {
+      "source": "/brand/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/brand/:path*"
+    },
+    {
+      "source": "/js/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/js/:path*"
+    },
+    {
+      "source": "/fonts/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/fonts/:path*"
+    },
+    {
+      "source": "/vendor/livewire/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/vendor/livewire/:path*"
+    },
+    {
+      "source": "/build/assets/:path*",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/build/assets/:path*"
+    },
+    {
+      "source": "/favicon.ico",
+      "destination": "https://perf-static-asset-offload.findursch-static.pages.dev/favicon.ico"
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "backend-laravel"
       }
+    }
+  ],
+  "headers": [
+    {
+      "source": "/css/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/images/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/brand/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/js/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/fonts/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/vendor/livewire/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/build/assets/:path*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/favicon.ico",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
     }
   ]
 }
