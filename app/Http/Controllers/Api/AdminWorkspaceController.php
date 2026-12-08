@@ -69,7 +69,15 @@ class AdminWorkspaceController extends Controller
 
     public function index(Request $request, string $resource): JsonResponse
     {
-        $permission = match ($resource) {
+        if ($resource === 'subscriptions') {
+            $user = $request->user();
+            abort_unless(
+                $user && ($user->hasRole('admin') || $user->can('admin.billing.view_payments') || $user->can('admin.billing.change_plan')),
+                403,
+                'You do not have permission to view subscriptions.'
+            );
+        } else {
+            $permission = match ($resource) {
             'owners', 'parents' => 'admin.users.view',
             'enquiries', 'contacts' => 'admin.enquiries.view',
             'reviews' => 'admin.reviews.moderate',
@@ -83,8 +91,9 @@ class AdminWorkspaceController extends Controller
             'payments', 'subscriptions' => 'admin.billing.view_payments',
             'activity' => 'admin.system.view_audit_log',
             default => 'admin.schools.view',
-        };
-        $this->authorizeWorkspacePermission($request, $permission);
+            };
+            $this->authorizeWorkspacePermission($request, $permission);
+        }
         $search = trim((string) $request->query('q', ''));
         $status = $request->query('status');
 
@@ -1464,6 +1473,12 @@ class AdminWorkspaceController extends Controller
                         'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
                         'school_role' => ['sometimes', 'nullable', 'string', 'max:80'],
                     ];
+                } else {
+                    $rules += [
+                        'name' => ['sometimes', 'string', 'min:2', 'max:255'],
+                        'email' => ['sometimes', 'email', 'max:255', 'unique:users,email,'.$user->id],
+                        'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+                    ];
                 }
                 if ($request->exists('account_type')) {
                     throw ValidationException::withMessages([
@@ -1758,6 +1773,15 @@ class AdminWorkspaceController extends Controller
             'data' => DB::table('school_advertisements')->where('id', $id)->first(),
             'message' => 'Website advertisement saved as a draft.',
         ], 201);
+    }
+
+    public function subscriptionPlanOptions(Request $request): JsonResponse
+    {
+        $this->authorizeWorkspacePermission($request, 'admin.billing.change_plan');
+
+        return response()->json([
+            'data' => DB::table('plans')->orderBy('order')->orderBy('price')->get(['id', 'name', 'is_active']),
+        ]);
     }
 
     public function postSchoolOptions(Request $request, string $resource): JsonResponse
