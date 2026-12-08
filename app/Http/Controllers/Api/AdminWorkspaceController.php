@@ -1599,11 +1599,25 @@ class AdminWorkspaceController extends Controller
                 };
                 $post = SchoolPost::query()->where('type', $postType)->findOrFail($id);
                 $data = $request->validate([
-                    'status' => ['required', 'in:draft,pending,approved,published,rejected'],
+                    'school_id' => ['sometimes', 'required', 'integer', 'exists:schools,id'],
+                    'title' => ['sometimes', 'required', 'string', 'min:2', 'max:255'],
+                    'description' => ['sometimes', 'required', 'string', 'max:20000'],
+                    'venue' => ['sometimes', 'nullable', 'string', 'max:255'],
+                    'starts_at' => ['sometimes', 'nullable', 'date'],
+                    'ends_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:starts_at'],
+                    'deadline' => ['sometimes', 'nullable', 'date'],
+                    'award' => ['sometimes', 'nullable', 'string', 'max:180'],
+                    'image_url' => ['sometimes', 'nullable', 'url', 'max:2048'],
+                    'image_alt' => ['sometimes', 'nullable', 'string', 'max:255'],
+                    'status' => ['sometimes', 'required', 'in:draft,pending,approved,published,rejected'],
+                    'published_at' => ['sometimes', 'nullable', 'date'],
                 ]);
+                abort_unless($data !== [], 422);
 
-                if (in_array($data['status'], ['approved', 'published'], true) && ! $post->published_at) {
-                    $data['published_at'] = now();
+                if (in_array($data['status'] ?? null, ['approved', 'published'], true) && ! $post->published_at) {
+                    $data['published_at'] = $data['published_at'] ?? now();
+                } elseif (($data['status'] ?? null) === 'draft') {
+                    $data['published_at'] = null;
                 }
 
                 $post->forceFill($data)->save();
@@ -1641,15 +1655,27 @@ class AdminWorkspaceController extends Controller
 
             case 'plans':
                 $data = $request->validate([
-                    'price' => ['sometimes', 'numeric', 'min:0'],
-                    'is_active' => ['sometimes', 'boolean'],
-                    'order' => ['sometimes', 'integer', 'min:0'],
+                    'name' => ['sometimes', 'required', 'string', 'min:2', 'max:120'],
                     'tagline' => ['sometimes', 'nullable', 'string', 'max:255'],
                     'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
+                    'price' => ['sometimes', 'numeric', 'min:0'],
+                    'currency' => ['sometimes', 'required', 'string', 'max:10'],
+                    'duration_days' => ['sometimes', 'integer', 'min:1', 'max:36500'],
+                    'billing_cycle' => ['sometimes', 'in:monthly,yearly,once_off'],
+                    'features' => ['sometimes', 'nullable', 'array', 'max:100'],
+                    'features.*' => ['string', 'max:255'],
+                    'includes_featured_slot' => ['sometimes', 'boolean'],
+                    'featured_slot_count' => ['sometimes', 'integer', 'min:0', 'max:255'],
+                    'is_active' => ['sometimes', 'boolean'],
+                    'order' => ['sometimes', 'integer', 'min:0'],
                 ]);
                 abort_unless($data !== [], 422);
+                if (array_key_exists('features', $data)) {
+                    $data['features'] = json_encode(array_values($data['features'] ?? []), JSON_THROW_ON_ERROR);
+                }
                 $data['updated_at'] = now();
-                DB::table('plans')->where('id', $id)->update($data);
+                $updated = DB::table('plans')->where('id', $id)->update($data);
+                abort_unless($updated > 0, 404);
                 return response()->json(['message' => 'Plan updated.']);
 
             case 'contacts':
@@ -1692,6 +1718,99 @@ class AdminWorkspaceController extends Controller
         return response()->json([
             'data' => DB::table('school_advertisements')->where('id', $id)->first(),
             'message' => 'Website advertisement saved as a draft.',
+        ], 201);
+    }
+
+    public function storeSchoolPost(Request $request, string $resource): JsonResponse
+    {
+        $permission = match ($resource) {
+            'events' => 'admin.content.events',
+            'scholarships' => 'admin.content.scholarships',
+            'school-news' => 'admin.content.approve',
+            default => abort(404),
+        };
+        $this->authorizeWorkspacePermission($request, $permission);
+
+        $postType = match ($resource) {
+            'events' => 'event',
+            'scholarships' => 'bursary',
+            'school-news' => 'news',
+        };
+
+        $data = $request->validate([
+            'school_id' => ['required', 'integer', 'exists:schools,id'],
+            'title' => ['required', 'string', 'min:2', 'max:255'],
+            'description' => ['required', 'string', 'max:20000'],
+            'venue' => ['nullable', 'string', 'max:255'],
+            'starts_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+            'deadline' => ['nullable', 'date'],
+            'award' => ['nullable', 'string', 'max:180'],
+            'image_url' => ['nullable', 'url', 'max:2048'],
+            'image_alt' => ['nullable', 'string', 'max:255'],
+            'status' => ['required', 'in:draft,pending,published'],
+            'published_at' => ['nullable', 'date'],
+        ]);
+
+        if ($data['status'] === 'published' && empty($data['published_at'])) {
+            $data['published_at'] = now();
+        } elseif ($data['status'] === 'draft') {
+            $data['published_at'] = null;
+        }
+
+        $post = SchoolPost::query()->create([
+            ...$data,
+            'type' => $postType,
+            'created_by' => $request->user()->id,
+        ]);
+
+        return response()->json([
+            'data' => $post->load('school:id,name'),
+            'message' => 'School post created.',
+        ], 201);
+    }
+
+    public function storePlan(Request $request): JsonResponse
+    {
+        $this->authorizeWorkspacePermission($request, 'admin.billing.edit_plans');
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'tagline' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'currency' => ['required', 'string', 'max:10'],
+            'duration_days' => ['required', 'integer', 'min:1', 'max:36500'],
+            'billing_cycle' => ['required', 'in:monthly,yearly,once_off'],
+            'features' => ['nullable', 'array', 'max:100'],
+            'features.*' => ['string', 'max:255'],
+            'includes_featured_slot' => ['required', 'boolean'],
+            'featured_slot_count' => ['required', 'integer', 'min:0', 'max:255'],
+            'is_active' => ['required', 'boolean'],
+            'order' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $slugBase = Str::slug($data['name']) ?: 'plan';
+        $slug = $slugBase;
+        $suffix = 2;
+        while (DB::table('plans')->where('slug', $slug)->exists()) {
+            $slug = $slugBase.'-'.$suffix++;
+        }
+
+        $features = array_values($data['features'] ?? []);
+        unset($data['features']);
+
+        $id = DB::table('plans')->insertGetId([
+            ...$data,
+            'slug' => $slug,
+            'features' => json_encode($features, JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return response()->json([
+            'data' => DB::table('plans')->where('id', $id)->first(),
+            'message' => 'Plan created.',
         ], 201);
     }
 
