@@ -83,10 +83,16 @@ class AdminSchoolImportController extends Controller
 
         $processedRows = count($chunkRows);
         $skippedRows = count(array_filter($chunkRows, fn (array $row): bool => ! ($row['ready'] ?? false)));
-        $skippedDuplicateRows = count(array_filter(
-            $chunkRows,
-            fn (array $row): bool => ($row['result_status'] ?? null) === 'duplicate'
-        ));
+        $skippedDuplicateRows = count(array_filter($chunkRows, function (array $row): bool {
+            foreach ($row['errors'] ?? [] as $message) {
+                $message = strtolower((string) $message);
+                if (str_contains($message, 'already exists') || str_contains($message, 'duplicate')) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
         $nextOffset = $chunkOffset + $processedRows;
         $hasMore = $nextOffset < $summary['total_rows'];
 
