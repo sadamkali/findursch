@@ -152,7 +152,7 @@ input{accent-color:var(--brand)}button{font-family:inherit}
 .hic{display:flex;gap:10px}
 .hb{position:relative;width:38px;height:38px;border-radius:50%;background:#fff;color:var(--brand);display:grid;place-items:center}
 .hb em,.tab em{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d23b2e;color:#fff;font:700 10.5px/17px var(--sans);text-align:center;font-style:normal}
-.sband{padding:12px 0;position:relative;top:auto;z-index:1;box-shadow:none}
+.sband{padding:12px 0}
 .sform .ic{color:var(--mute);margin-right:10px}
 .sb{border:0;background:none;color:var(--brand);width:40px;height:40px;display:grid;place-items:center;cursor:pointer}
 .sb.on .i{fill:var(--brand)}
@@ -334,7 +334,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .15s}
 
 /* ===== Directory search and scroll refinements ===== */
-/* The global site navigation remains sticky. The search band stays in normal flow. */
+/* On this directory page, the search band takes over the sticky position after the site header scrolls away. */
 .sband{
   position:sticky;
   top:0;
@@ -639,8 +639,17 @@ body.directory-search-pinned .sband{
 
     const searchBand = document.querySelector('.sband');
     const stickyHeader = document.querySelector('.findursch-site-header');
+    const getDocumentTop = (element) => {
+        let top = 0;
+        let current = element;
+        while (current) {
+            top += current.offsetTop || 0;
+            current = current.offsetParent;
+        }
+        return top;
+    };
     let searchBandDocumentTop = searchBand
-        ? searchBand.getBoundingClientRect().top + window.scrollY
+        ? getDocumentTop(searchBand)
         : Number.POSITIVE_INFINITY;
 
     const syncPinnedSearchHeader = () => {
@@ -670,7 +679,7 @@ body.directory-search-pinned .sband{
         window.addEventListener('scroll', syncPinnedSearchHeader, { passive: true });
         window.addEventListener('resize', () => {
             if (window.scrollY < searchBandDocumentTop - 1) {
-                searchBandDocumentTop = searchBand.getBoundingClientRect().top + window.scrollY;
+                searchBandDocumentTop = getDocumentTop(searchBand);
             }
             syncPinnedSearchHeader();
         }, { passive: true });
