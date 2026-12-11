@@ -32,11 +32,79 @@ class AdminWorkspaceController extends Controller
             ])
             : collect();
 
+        $period = (string) $request->query('period', '30d');
+        $days = ['7d' => 7, '30d' => 30, '90d' => 90, '1y' => 365][$period] ?? 30;
+        $period = array_key_exists($period, ['7d' => true, '30d' => true, '90d' => true, '1y' => true]) ? $period : '30d';
+        $periodStart = now()->startOfDay()->subDays($days - 1);
+        $periodEnd = now()->endOfDay();
+
+        $dailyStats = [];
+        for ($index = 0; $index < $days; $index++) {
+            $date = $periodStart->copy()->addDays($index)->toDateString();
+            $dailyStats[$date] = [
+                'date' => $date,
+                'new_schools' => 0,
+                'new_enquiries' => 0,
+                'school_views' => 0,
+            ];
+        }
+
+        $fillDailyStats = function ($rows, string $field) use (&$dailyStats): void {
+            foreach ($rows as $row) {
+                $date = (string) $row->stat_date;
+                if (isset($dailyStats[$date])) {
+                    $dailyStats[$date][$field] = (int) $row->total;
+                }
+            }
+        };
+
+        $fillDailyStats(
+            School::query()
+                ->whereBetween('created_at', [$periodStart, $periodEnd])
+                ->selectRaw('DATE(created_at) as stat_date, COUNT(*) as total')
+                ->groupByRaw('DATE(created_at)')
+                ->get(),
+            'new_schools'
+        );
+
+        $fillDailyStats(
+            Inquiry::query()
+                ->whereBetween('created_at', [$periodStart, $periodEnd])
+                ->selectRaw('DATE(created_at) as stat_date, COUNT(*) as total')
+                ->groupByRaw('DATE(created_at)')
+                ->get(),
+            'new_enquiries'
+        );
+
+        $topSchools = collect();
+        if (DB::getSchemaBuilder()->hasTable('school_views')) {
+            $fillDailyStats(
+                DB::table('school_views')
+                    ->whereBetween('created_at', [$periodStart, $periodEnd])
+                    ->selectRaw('DATE(created_at) as stat_date, COUNT(*) as total')
+                    ->groupByRaw('DATE(created_at)')
+                    ->get(),
+                'school_views'
+            );
+
+            $topSchools = DB::table('school_views')
+                ->join('schools', 'schools.id', '=', 'school_views.school_id')
+                ->whereBetween('school_views.created_at', [$periodStart, $periodEnd])
+                ->select('schools.id', 'schools.name')
+                ->selectRaw('COUNT(school_views.id) as views')
+                ->groupBy('schools.id', 'schools.name')
+                ->orderByDesc('views')
+                ->limit(3)
+                ->get();
+        }
+
+        $dailyStats = array_values($dailyStats);
+
         return response()->json([
             'data' => [
                 'schools_total' => School::query()->count(),
                 'schools_active' => School::query()->where('status', 'active')->count(),
-                'schools_pending' => School::query()->whereIn('status', ['draft', 'pending'])->count(),
+                'schools_pending' => School::query()->where(fn ($query) => $query->whereIn('status', ['draft', 'pending'])->orWhere('verification_status', 'pending'))->count(),
                 'schools_verified' => School::query()->where('verification_status', 'verified')->count(),
                 'owners_total' => User::query()->where('user_type', 'school_owner')->where(function ($query) { $query->whereNull('school_role')->orWhere('school_role', '!=', SchoolOwnerAccountService::UNASSIGNED_SCHOOL_ROLE); })->count(),
                 'parents_total' => User::query()->where('user_type', 'parent')->count(),
@@ -46,6 +114,14 @@ class AdminWorkspaceController extends Controller
                 'articles_published' => Article::query()->where('status', 'published')->count(),
                 'contact_messages_new' => DB::table('contact_messages')->where('status', 'new')->count(),
                 'recent_activity' => $activity,
+                'period' => $period,
+                'daily_stats' => $dailyStats,
+                'top_schools' => $topSchools,
+                'health' => [
+                    'admin_api' => 'operational',
+                    'database' => 'connected',
+                    'checked_at' => now()->toIso8601String(),
+                ],
                 'recent_schools' => School::query()
                     ->with(['district:id,name', 'owner:id,name,school_role'])
                     ->orderByDesc('created_at')

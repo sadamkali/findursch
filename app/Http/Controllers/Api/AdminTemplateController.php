@@ -544,7 +544,7 @@ class AdminTemplateController extends Controller
     public function uploadMedia(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'scope' => ['required', 'in:site-media,advertisements,articles,school-posts'],
+            'scope' => ['required', 'in:site-media,advertisements,articles,school-posts,admin-profile'],
             'asset' => ['nullable', 'string', 'max:80'],
             'school_id' => ['required_if:scope,school-posts', 'nullable', 'integer', 'exists:schools,id'],
             'post_type' => ['required_if:scope,school-posts', 'nullable', 'in:event,news,bursary'],
@@ -590,6 +590,9 @@ class AdminTemplateController extends Controller
                 'You do not have permission to upload an article image.'
             );
             $directory = 'articles/'.$user->getKey();
+        } elseif ($data['scope'] === 'admin-profile') {
+            abort_unless($user && $user->hasRole('admin'), 403, 'Administrator access is required to upload a profile photo.');
+            $directory = 'admin-profile/'.$user->getKey();
         } else {
             abort_unless($user, 401);
             $school = School::query()->findOrFail((int) $data['school_id']);
@@ -672,8 +675,15 @@ class AdminTemplateController extends Controller
                 throw new RuntimeException($storageDisk.' did not confirm the uploaded object.');
             }
 
+            $url = Storage::disk($storageDisk)->url($path);
+
+            if ($data['scope'] === 'admin-profile') {
+                $user->forceFill(['profile_photo' => $url])->save();
+            }
+
             return response()->json([
-                'url' => Storage::disk($storageDisk)->url($path),
+                'url' => $url,
+                'profile_photo' => $data['scope'] === 'admin-profile' ? $url : null,
                 'pathname' => $path,
                 'storage' => $storageDisk,
             ], 201);
