@@ -152,7 +152,7 @@ input{accent-color:var(--brand)}button{font-family:inherit}
 .hic{display:flex;gap:10px}
 .hb{position:relative;width:38px;height:38px;border-radius:50%;background:#fff;color:var(--brand);display:grid;place-items:center}
 .hb em,.tab em{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d23b2e;color:#fff;font:700 10.5px/17px var(--sans);text-align:center;font-style:normal}
-.sband{padding:10px 0;position:sticky;top:0;z-index:45;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.sband{padding:12px 0}
 .sform .ic{color:var(--mute);margin-right:10px}
 .sb{border:0;background:none;color:var(--brand);width:40px;height:40px;display:grid;place-items:center;cursor:pointer}
 .sb.on .i{fill:var(--brand)}
@@ -332,6 +332,109 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .school-pagination{display:flex;justify-content:center;margin-top:24px}
 .school-pagination .btn{min-width:190px}
 body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .15s}
+
+/* ===== Directory search and scroll refinements ===== */
+/* On this directory page, the search band takes over the sticky position after the site header scrolls away. */
+.sband{
+  position:sticky;
+  top:0;
+  z-index:90;
+  padding:12px 0;
+  box-shadow:none;
+  transition:box-shadow .2s ease;
+}
+.findursch-site-header{
+  transition:transform .22s ease;
+  will-change:transform;
+}
+body.directory-search-pinned .findursch-site-header{
+  transform:translateY(-105%);
+  pointer-events:none;
+}
+body.directory-search-pinned .sband{
+  box-shadow:0 5px 18px rgba(0,0,0,.2);
+}
+.sform{
+  width:min(100%, 920px);
+  max-width:none;
+  min-height:60px;
+  gap:8px;
+  padding:6px;
+  border:1px solid #dce7e1;
+  border-radius:14px;
+  box-shadow:0 5px 18px rgba(4,48,37,.13);
+  transition:border-color .18s ease, box-shadow .18s ease;
+}
+.sform:focus-within{
+  border-color:#8ebbaa;
+  box-shadow:0 0 0 3px rgba(12,90,73,.10), 0 5px 18px rgba(4,48,37,.13);
+}
+.sform .ic{
+  width:19px;
+  height:19px;
+  margin:0 2px 0 14px;
+  color:#687a72;
+}
+.sform input[type="search"]{
+  flex:1;
+  min-width:0;
+  height:46px;
+  padding:0 8px;
+  border:0;
+  outline:0;
+  appearance:none;
+  background:transparent;
+  color:var(--ink);
+  font:500 15px var(--sans);
+}
+.sform input[type="search"]::placeholder{color:#78867f;opacity:1}
+.sform .go{
+  flex:none;
+  min-width:112px;
+  height:46px;
+  margin:0;
+  padding:0 22px;
+  border-radius:10px;
+  background:var(--brand);
+  font:700 13.5px var(--sans);
+  transition:background .18s ease, transform .18s ease;
+}
+.sform .go:hover{background:var(--brand-dk)}
+.sform .go:active{transform:translateY(1px)}
+#top{scroll-margin-top:84px}
+.pt{scroll-margin-top:84px}
+
+@media(max-width:640px){
+  .sband{padding:10px 0}
+  .sform{
+    min-height:54px;
+    gap:4px;
+    padding:5px;
+    border-radius:12px;
+  }
+  .sform .ic{
+    width:18px;
+    height:18px;
+    margin-left:9px;
+    margin-right:0;
+  }
+  .sform input[type="search"]{
+    height:42px;
+    padding:0 6px;
+    font-size:14px;
+  }
+  .sform .go{
+    min-width:76px;
+    height:42px;
+    padding:0 13px;
+    border-radius:9px;
+    font-size:13px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .sform,.sform .go{transition:none}
+}
+
 </style>
 <link rel="stylesheet" href="{{ asset('css/site-header.css') }}?v=1">
 <link rel="stylesheet" href="{{ asset('css/site-footer.css') }}?v=6">
@@ -362,7 +465,7 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
       @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif
     @endforeach
     <svg class="i ic"><use href="#i-search"/></svg>
-    <input class="q" type="search" name="q" value="{{ $search }}" placeholder="Search school name, town or district" aria-label="Search schools">
+    <input class="q" type="search" name="q" value="{{ $search }}" placeholder="Search schools" aria-label="Search schools">
     <button class="go" type="submit">Search</button>
   </form>
 </div></section>
@@ -534,6 +637,56 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
         if (top) top.setAttribute('aria-busy', String(busy));
     };
 
+    const searchBand = document.querySelector('.sband');
+    const stickyHeader = document.querySelector('.findursch-site-header');
+    const getDocumentTop = (element) => {
+        let top = 0;
+        let current = element;
+        while (current) {
+            top += current.offsetTop || 0;
+            current = current.offsetParent;
+        }
+        return top;
+    };
+    let searchBandDocumentTop = searchBand
+        ? getDocumentTop(searchBand)
+        : Number.POSITIVE_INFINITY;
+
+    const syncPinnedSearchHeader = () => {
+        if (!searchBand || !stickyHeader) return;
+        const pinned = window.scrollY >= searchBandDocumentTop - 1;
+        document.body.classList.toggle('directory-search-pinned', pinned);
+    };
+
+    const scrollToResults = () => {
+        const results = document.getElementById('top');
+        if (!results) return;
+
+        const pinned = searchBand && window.scrollY >= searchBandDocumentTop - 1;
+        const stickyOffset = pinned
+            ? searchBand.getBoundingClientRect().height
+            : (stickyHeader ? stickyHeader.getBoundingClientRect().height : 64);
+        const targetTop = results.getBoundingClientRect().top + window.scrollY - stickyOffset - 14;
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+        window.scrollTo({
+            top: Math.max(0, targetTop),
+            behavior: reduceMotion ? 'auto' : 'smooth'
+        });
+    };
+
+    if (searchBand && stickyHeader) {
+        window.addEventListener('scroll', syncPinnedSearchHeader, { passive: true });
+        window.addEventListener('resize', () => {
+            if (window.scrollY < searchBandDocumentTop - 1) {
+                searchBandDocumentTop = getDocumentTop(searchBand);
+            }
+            syncPinnedSearchHeader();
+        }, { passive: true });
+        syncPinnedSearchHeader();
+    }
+
+
     const syncFormControls = (currentForm, incomingForm) => {
         if (!currentForm || !incomingForm) return;
 
@@ -701,6 +854,11 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
 
             if (settings.history !== false) {
                 window.history.pushState({ findurschDirectory: true }, '', url.pathname + url.search + url.hash);
+            }
+
+            // Keep appended results in place; reset/filter/search updates return to the results heading.
+            if (settings.append !== true && settings.scrollToResults !== false) {
+                window.requestAnimationFrame(scrollToResults);
             }
         } catch (error) {
             if (error && error.name === 'AbortError') return;
