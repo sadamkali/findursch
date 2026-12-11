@@ -336,11 +336,23 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
 /* ===== Directory search and scroll refinements ===== */
 /* The global site navigation remains sticky. The search band stays in normal flow. */
 .sband{
-  position:relative;
-  top:auto;
-  z-index:1;
+  position:sticky;
+  top:0;
+  z-index:90;
   padding:12px 0;
   box-shadow:none;
+  transition:box-shadow .2s ease;
+}
+.findursch-site-header{
+  transition:transform .22s ease;
+  will-change:transform;
+}
+body.directory-search-pinned .findursch-site-header{
+  transform:translateY(-105%);
+  pointer-events:none;
+}
+body.directory-search-pinned .sband{
+  box-shadow:0 5px 18px rgba(0,0,0,.2);
 }
 .sform{
   width:min(100%, 920px);
@@ -625,13 +637,27 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
         if (top) top.setAttribute('aria-busy', String(busy));
     };
 
+    const searchBand = document.querySelector('.sband');
+    const stickyHeader = document.querySelector('.findursch-site-header');
+    let searchBandDocumentTop = searchBand
+        ? searchBand.getBoundingClientRect().top + window.scrollY
+        : Number.POSITIVE_INFINITY;
+
+    const syncPinnedSearchHeader = () => {
+        if (!searchBand || !stickyHeader) return;
+        const pinned = window.scrollY >= searchBandDocumentTop - 1;
+        document.body.classList.toggle('directory-search-pinned', pinned);
+    };
+
     const scrollToResults = () => {
         const results = document.getElementById('top');
         if (!results) return;
 
-        const stickyHeader = document.querySelector('.findursch-site-header');
-        const headerHeight = stickyHeader ? stickyHeader.getBoundingClientRect().height : 64;
-        const targetTop = results.getBoundingClientRect().top + window.scrollY - headerHeight - 14;
+        const pinned = searchBand && window.scrollY >= searchBandDocumentTop - 1;
+        const stickyOffset = pinned
+            ? searchBand.getBoundingClientRect().height
+            : (stickyHeader ? stickyHeader.getBoundingClientRect().height : 64);
+        const targetTop = results.getBoundingClientRect().top + window.scrollY - stickyOffset - 14;
         const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
         window.scrollTo({
@@ -639,6 +665,17 @@ body.directory-loading #top{opacity:.62;pointer-events:none;transition:opacity .
             behavior: reduceMotion ? 'auto' : 'smooth'
         });
     };
+
+    if (searchBand && stickyHeader) {
+        window.addEventListener('scroll', syncPinnedSearchHeader, { passive: true });
+        window.addEventListener('resize', () => {
+            if (window.scrollY < searchBandDocumentTop - 1) {
+                searchBandDocumentTop = searchBand.getBoundingClientRect().top + window.scrollY;
+            }
+            syncPinnedSearchHeader();
+        }, { passive: true });
+        syncPinnedSearchHeader();
+    }
 
 
     const syncFormControls = (currentForm, incomingForm) => {
